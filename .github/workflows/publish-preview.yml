@@ -36,8 +36,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0' 'build-tools;36.0.0' 'platform-tools'
+      - name: Check the Android SDK on the runner
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
       - name: Test, check licenses, lint and build Preview
         run: ./gradlew :app:check :app:assemblePreview --continue
       - name: Check layout, playback controls and recovery in Chrome

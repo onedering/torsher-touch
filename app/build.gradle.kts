@@ -108,3 +108,9 @@ dependencies {
     // org.json в android.jar — заглушки; в JVM-тестах нужна настоящая реализация
     testImplementation(libs.json)
 }
+
+tasks.withType<Test>().configureEach {
+    val reportsDir = layout.buildDirectory.dir("reports/visual/$name")
+    outputs.dir(reportsDir)
+    systemProperty("visual.reportDir", project.relativePath(reportsDir))
+}

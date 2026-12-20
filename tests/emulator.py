@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -20,12 +21,17 @@ def shell(*args):
     return adb("shell", *args)
 
 
-def capture(name):
-    with (REPORTS / f"{name}.png").open("wb") as stream:
-        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=stream, timeout=15, check=True)
+def capture(name, *, landscape=False):
+    png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
+    (REPORTS / f"{name}.png").write_bytes(png)
+    width, height = struct.unpack(">II", png[16:24])
+    print(f"{name}: {width}x{height}", flush=True)
+    if name != "failure" and (width > height) != landscape:
+        raise RuntimeError(f"Unexpected screen orientation for {name}")
 
 
 def form(*, landscape=False, error=False):
+    tree, field, texts = ElementTree.Element("empty"), None, []
     for _ in range(8):
         if "dumped" not in shell("uiautomator", "dump", "/sdcard/window.xml").lower():
             continue
@@ -39,6 +45,7 @@ def form(*, landscape=False, error=False):
             if not error or any("like 192.168.1.10" in text for text in texts):
                 return field
         time.sleep(0.5)
+    print("Display rotation:", tree.get("rotation"), "field:", field is not None, "labels:", texts)
     raise RuntimeError(f"Form not ready (landscape={landscape}, validation={error})")
 
 
@@ -53,13 +60,28 @@ def check(apk):
         raise RuntimeError("Expected a fresh AVD")
     REPORTS.mkdir(parents=True, exist_ok=True)
     adb("install", apk)
-    shell("settings", "put", "system", "accelerometer_rotation", "0")
-    shell("settings", "put", "system", "user_rotation", "0")
+    shell("wm", "user-rotation", "lock", "0")
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
     launch()
-    field = form()
+    form()
     capture("phone")
+    # Check rotation before opening the IME so it cannot cover the form.
+    shell("wm", "user-rotation", "lock", "1")
+    form(landscape=True)
+    capture("phone-landscape", landscape=True)
+    shell("wm", "size", "1600x2560")
+    shell("wm", "density", "240")
+    time.sleep(1)
+    form(landscape=True)
+    capture("tablet-landscape", landscape=True)
+    shell("wm", "user-rotation", "lock", "0")
+    form()
+    capture("tablet-portrait")
+    shell("wm", "size", "reset")
+    shell("wm", "density", "reset")
+    time.sleep(1)
+    field = form()
     left, top, right, bottom = map(int, re.findall(r"\d+", field.attrib["bounds"]))
     shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
     shell("input", "text", "bad%saddress")
@@ -69,17 +91,6 @@ def check(apk):
     shell("input", "keyevent", "KEYCODE_HOME")
     launch()
     form()
-    shell("settings", "put", "system", "user_rotation", "1")
-    form(landscape=True)
-    capture("phone-landscape")
-    shell("wm", "size", "1600x2560")
-    shell("wm", "density", "240")
-    time.sleep(1)
-    form(landscape=True)
-    capture("tablet-landscape")
-    shell("settings", "put", "system", "user_rotation", "0")
-    form()
-    capture("tablet-portrait")
     if APP in adb("logcat", "-d", "-b", "crash"):
         raise RuntimeError("App crash in emulator log")
 

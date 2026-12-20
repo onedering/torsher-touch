@@ -40,16 +40,25 @@ jobs:
         run: |
           test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
           test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
-      - name: Test, check licenses, lint and build Preview
-        run: ./gradlew :app:check :app:assemblePreview --continue
       - name: Check layout, playback controls and recovery in Chrome
         shell: bash
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip' -o "$RUNNER_TEMP/chrome.zip"
           echo "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          export CHROME="$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell"
+          sudo unzip -q "$RUNNER_TEMP/chrome.zip" -d /opt/torsher-ci
+          export CHROME=/opt/torsher-ci/chrome-headless-shell-linux64/chrome-headless-shell
+          # Let only the pinned browser use the namespace sandbox on Ubuntu 24.04.
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0) == 1 ]]; then
+            sudo apparmor_parser -r <<PROFILE
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile torsher-headless $CHROME flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          fi
+          "$CHROME" --disable-gpu --dump-dom about:blank
           # Torsher 1.11.0, linux/amd64. Extract the TV stylesheet without starting the server.
           image=ghcr.io/torsher-app/torsher@sha256:c5ea7954938e0891adaf71369b1539b67a6044d40f63d774877b74f6567e9604
           container=$(docker create "$image")
@@ -60,6 +69,8 @@ jobs:
           python3 tests/player.py "$TORSHER_CSS"
           python3 tests/recovery.py
           if [[ -f tests/appearance.py ]]; then python3 tests/appearance.py "$TORSHER_CSS"; fi
+      - name: Test, check licenses, lint and build Preview
+        run: ./gradlew :app:check :app:assemblePreview --continue
       - name: Verify the APK and select the emulator build
         id: candidate
         shell: bash

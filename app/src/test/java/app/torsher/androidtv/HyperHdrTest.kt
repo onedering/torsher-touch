@@ -20,6 +20,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class HyperHdrTest {
+    @Test fun timingWindowSeparatesCaptureAndSendFromFrameRate() {
+        val stats = HyperHdrStats(true)
+        stats.captureNs = 80_000_000L
+        for (i in 0..20) {
+            val sent = i * 100_000_000L
+            stats.acknowledged(sent, sent + 4_000_000L)
+        }
+        assertEquals(HyperHdrStats.Sample(true, 80, 4, 100), HyperHdrStats.last)
+    }
+
     @Test fun stalledSenderSkipsObsoleteFramesAndStopsOnCancellation() = runBlocking {
         val sent = mutableListOf<Int>()
         val captured = CompletableDeferred<Unit>()

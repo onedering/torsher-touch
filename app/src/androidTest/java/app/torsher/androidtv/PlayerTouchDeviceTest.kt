@@ -21,6 +21,50 @@ import org.junit.Test
 
 /** Exercise the actual WebView coordinate conversion on an inset, scaled page. */
 class PlayerTouchDeviceTest {
+    @Test fun textureSamplesOnlyVideoAndSwitchesBackToSurface() {
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            lateinit var video: VideoSurface
+            lateinit var texture: LightingTexture
+            val settings = HyperHdrSettings(true, "192.168.1.1", true)
+            scenario.onActivity { activity ->
+                video = VideoSurface(activity)
+                texture = LightingTexture(video)
+                activity.setContentView(FrameLayout(activity).apply {
+                    addView(video)
+                    addView(texture)
+                    addView(View(activity).apply { setBackgroundColor(Color.RED) })
+                })
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { assertTrue(texture.select(settings) === texture) }
+            val bitmap = createBitmap(HDR_WIDTH, HDR_HEIGHT)
+            runBlocking {
+                withTimeout(8000) {
+                    while (true) {
+                        var drawn = false
+                        scenario.onActivity {
+                            if (texture.isAvailable) texture.lockCanvas()?.let { canvas ->
+                                try { canvas.drawColor(Color.BLUE) } finally { texture.unlockCanvasAndPost(canvas) }
+                                drawn = true
+                            }
+                        }
+                        delay(50)
+                        if (drawn && copyTextureSample(texture, bitmap) &&
+                            bitmap.getPixel(HDR_WIDTH / 2, HDR_HEIGHT / 2) == Color.BLUE) break
+                    }
+                }
+            }
+            scenario.onActivity {
+                assertTrue(texture.select(settings.copy(enabled = false)) == null)
+                assertEquals(View.VISIBLE, video.visibility)
+                assertEquals(View.GONE, texture.visibility)
+                texture.hideOutput()
+                assertEquals(View.GONE, video.visibility)
+            }
+            assertTrue(runBlocking { !copyTextureSample(texture, bitmap) })
+        }
+    }
+
     @Test fun lightingSamplesOnlyVideoBehindControls() {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var video: VideoSurface

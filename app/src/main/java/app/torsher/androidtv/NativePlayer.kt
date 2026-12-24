@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -43,7 +44,9 @@ internal class NativePlayer(
     private val send: (String) -> Unit,
     private val onActiveChanged: (Boolean) -> Unit,
     private val onPlaybackChanged: (Boolean) -> Unit = {},
+    private val textureProvider: () -> TextureView? = { null },
 ) {
+    private var texture: TextureView? = null
     private var player: ExoPlayer? = null
     private var metrics: PlaybackMetrics? = null
     internal val firstFrameMs: Long? get() = metrics?.firstFrameMs
@@ -142,7 +145,9 @@ internal class NativePlayer(
         // Don't let a forced/default MKV track start a second renderer in Media3.
         exo.trackSelectionParameters = playbackTracks(exo.trackSelectionParameters)
         player = exo
-        exo.setVideoSurfaceView(surface)
+        val output = textureProvider()
+        texture = output
+        if (output != null) exo.setVideoTextureView(output) else exo.setVideoSurfaceView(surface)
         exo.setVideoFrameMetadataListener { timestampUs, _, _, _ ->
             current.frame.set(NativeFrame(timestampUs / 1000, clock?.offsetSeconds()))
         }
@@ -259,7 +264,8 @@ internal class NativePlayer(
         metrics = null
         player = null
         ticker.removeCallbacks(tick)
-        surface.keepScreenOn = false
+        (texture ?: surface).keepScreenOn = false
+        texture = null
         onPlaybackChanged(false)
         val started = SystemClock.elapsedRealtime()
         exo.release()
@@ -376,7 +382,7 @@ internal class NativePlayer(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             // Экран держим, пока кадры идут: пауза на час отдаёт его системе
-            surface.keepScreenOn = isPlaying
+            (texture ?: surface).keepScreenOn = isPlaying
             onPlaybackChanged(isPlaying)
             if (isPlaying) {
                 state.ended = false

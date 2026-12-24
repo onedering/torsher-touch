@@ -1,5 +1,15 @@
 # История изменений
 
+## 1.12.0-002-beta2
+
+### Русский
+
+В настройках HyperHDR можно включить захват через TextureView и после просмотра сравнить частоту кадров, время захвата и ожидания ответа. По умолчанию плеер использует SurfaceView. При смене режима открой видео заново. На отдельных устройствах TextureView может ограничить HDR и разрешение.
+
+### English
+
+HyperHDR settings now offer optional TextureView capture and display recent capture time, send time and frame rate. SurfaceView remains the default. Reopen the video after switching modes. TextureView can limit HDR or resolution on some devices.
+
 ## 1.12.0-002-beta1
 
 ### Русский

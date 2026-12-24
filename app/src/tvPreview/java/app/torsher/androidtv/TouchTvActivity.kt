@@ -77,16 +77,18 @@ class TouchTvActivity : ComponentActivity() {
         shell = ComposeView(this).apply { setContent { TvContent() } }
         // Видео рисуется под витриной: поверхность — нижний слой окна
         val surface = VideoSurface(this).apply { visibility = View.GONE }
-        lighting = HyperHdrSync(surface, lifecycleScope)
+        val texture = LightingTexture(surface)
+        lighting = HyperHdrSync(surface, lifecycleScope, texture)
         player = NativePlayer(
             this,
             surface,
             send = { showcase?.send(it) },
+            textureProvider = { texture.select(HyperHdrSettings.load(this)) },
             onPlaybackChanged = lighting::playback,
             onActiveChanged = { active ->
                 playing = active
                 if (active) showLayer(TvLayer.SHOWCASE) else catalog?.invalidateRows()
-                surface.visibility = if (active) View.VISIBLE else View.GONE
+                if (!active) texture.hideOutput()
                 // Поля вокруг кадра — чёрные, как фон плеера витрины
                 root.setBackgroundColor(if (active) Color.BLACK else Color.TRANSPARENT)
                 showcase?.setTransparent(active)
@@ -94,6 +96,7 @@ class TouchTvActivity : ComponentActivity() {
         )
         root = FrameLayout(this).apply {
             addView(surface)
+            addView(texture)
             addView(shell, MATCH_PARENT, MATCH_PARENT)
         }
         setContentView(root)

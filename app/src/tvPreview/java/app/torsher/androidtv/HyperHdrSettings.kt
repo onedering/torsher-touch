@@ -93,12 +93,14 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
     val host = input.text.toString()
     val valid = remember(host) { isHyperHdrHost(host) }
     var enabled by remember { mutableStateOf(initial.enabled) }
+    var fastCapture by remember { mutableStateOf(initial.fastCapture) }
     var status by remember(host) { mutableStateOf<Int?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val checking = status == R.string.tv_hyperhdr_checking
     val showInvalid = status == R.string.tv_hyperhdr_invalid
     val message = status?.let { stringResource(it) }
+    val stats = HyperHdrStats.last
     LaunchedEffect(first) { first.requestFocus() }
     if (checking) {
         LaunchedEffect(host) {
@@ -118,7 +120,25 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
         ) {
             Label(stringResource(R.string.tv_hyperhdr), 23, Modifier.semantics { heading() }, bold = true)
             Label(stringResource(R.string.tv_hyperhdr_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
-            HyperHdrToggle(enabled, Modifier.focusRequester(first)) { enabled = it }
+            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_enable), enabled, Modifier.focusRequester(first)) {
+                enabled = it
+            }
+            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_fast_capture), fastCapture) { fastCapture = it }
+            Label(stringResource(R.string.tv_hyperhdr_fast_capture_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
+            if (stats != null) {
+                Label(
+                    stringResource(
+                        R.string.tv_hyperhdr_stats,
+                        if (stats.fastCapture) "TextureView" else "SurfaceView",
+                        stats.captureMs,
+                        stats.sendMs,
+                        stats.fpsTenths / 10.0,
+                    ),
+                    15,
+                    color = Palette.muted,
+                    lines = Int.MAX_VALUE,
+                )
+            }
             val label = stringResource(R.string.tv_hyperhdr_host)
             Label(label, 15, bold = true)
             val shape = RoundedCornerShape(CardRadius)
@@ -167,7 +187,7 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
                 }
                 TvAction(stringResource(R.string.tv_hyperhdr_save), Modifier.weight(1f)) {
                     if (enabled && !valid) status = R.string.tv_hyperhdr_invalid
-                    else save(HyperHdrSettings(enabled, if (valid) host else ""))
+                    else save(HyperHdrSettings(enabled, if (valid) host else "", fastCapture))
                 }
                 TvAction(stringResource(R.string.tv_hyperhdr_cancel), Modifier.weight(1f), cancel)
             }
@@ -176,7 +196,7 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
 }
 
 @Composable
-private fun HyperHdrToggle(enabled: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+private fun HyperHdrToggle(label: String, enabled: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(28.dp)
     val color = if (focused) Palette.accentInk else Palette.text
@@ -189,8 +209,7 @@ private fun HyperHdrToggle(enabled: Boolean, modifier: Modifier, onChange: (Bool
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(stringResource(R.string.tv_hyperhdr_enable), 18, Modifier.weight(1f),
-            color = color, bold = true, lines = Int.MAX_VALUE)
+        Label(label, 18, Modifier.weight(1f), color = color, bold = true, lines = Int.MAX_VALUE)
         Label(stringResource(if (enabled) R.string.tv_hyperhdr_on else R.string.tv_hyperhdr_off), 16, color = color)
     }
 }

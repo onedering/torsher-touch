@@ -14,10 +14,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 
-internal data class HyperHdrSettings(val enabled: Boolean, val host: String) {
+internal data class HyperHdrSettings(val enabled: Boolean, val host: String, val fastCapture: Boolean = false) {
     fun save(context: Context) {
         context.getSharedPreferences("hyperhdr", Context.MODE_PRIVATE).edit {
             putString("host", host)
+            putBoolean("fastCapture", fastCapture)
             putBoolean("enabled", enabled && isHyperHdrHost(host))
         }
     }
@@ -26,7 +27,8 @@ internal data class HyperHdrSettings(val enabled: Boolean, val host: String) {
         fun load(context: Context): HyperHdrSettings {
             val prefs = context.getSharedPreferences("hyperhdr", Context.MODE_PRIVATE)
             val host = prefs.getString("host", "").orEmpty()
-            return HyperHdrSettings(prefs.getBoolean("enabled", false) && isHyperHdrHost(host), host)
+            return HyperHdrSettings(prefs.getBoolean("enabled", false) && isHyperHdrHost(host), host,
+                prefs.getBoolean("fastCapture", false))
         }
     }
 }

@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
 import androidx.core.graphics.createBitmap
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +25,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Only sample the decoder's surface. Never copy the Activity, controls or system UI. */
-internal class HyperHdrSync(private val surface: SurfaceView, private val scope: CoroutineScope) {
+internal class HyperHdrSync(
+    private val surface: SurfaceView,
+    private val scope: CoroutineScope,
+    private val texture: TextureView,
+) {
     private val session = Mutex()
     private var running: Job? = null
     private var playing = false
@@ -48,6 +54,7 @@ internal class HyperHdrSync(private val surface: SurfaceView, private val scope:
         if (running?.isActive == true) return
         val settings = HyperHdrSettings.load(surface.context)
         if (!settings.enabled) return
+        val fast = texture.visibility == View.VISIBLE
         running = scope.launch(Dispatchers.IO) {
             // A fast seek or resume must not let the previous session clear the new one.
             session.withLock {
@@ -56,14 +63,20 @@ internal class HyperHdrSync(private val surface: SurfaceView, private val scope:
                 var backoff = 2000L
                 while (isActive) {
                     withHyperHdr(settings.host) { receiver ->
+                        val stats = HyperHdrStats(fast)
                         streamLatestFrames(capture = {
-                            if (copyVideoSample(surface, bitmap)) {
+                            val start = System.nanoTime()
+                            val copied = if (fast) copyTextureSample(texture, bitmap) else copyVideoSample(surface, bitmap)
+                            if (copied) {
+                                stats.captureNs = System.nanoTime() - start
                                 bitmap.getPixels(pixels, 0, HDR_WIDTH, 0, 0, HDR_WIDTH, HDR_HEIGHT)
                                 // The sender may still own the previous frame.
                                 ByteArray(pixels.size * 3).also { packRgb(pixels, it) }
                             } else null
                         }) { rgb ->
+                            val start = System.nanoTime()
                             receiver.image(rgb)
+                            stats.acknowledged(start, System.nanoTime())
                             backoff = 2000L
                         }
                     }
@@ -74,6 +87,45 @@ internal class HyperHdrSync(private val surface: SurfaceView, private val scope:
         }
     }
 }
+
+/** Only timings from this process are shown after playback, never images or addresses. */
+internal class HyperHdrStats(private val fast: Boolean) {
+    data class Sample(val fastCapture: Boolean, val captureMs: Int, val sendMs: Int, val fpsTenths: Int)
+    companion object {
+        @Volatile var last: Sample? = null
+            private set
+    }
+
+    @Volatile var captureNs = 0L
+    private var startNs: Long? = null
+    private var count = 0
+    private var totalCapture = 0L
+    private var totalSend = 0L
+
+    fun acknowledged(sentNs: Long, nowNs: Long) {
+        val start = startNs
+        if (start == null) {
+            startNs = nowNs
+            return
+        }
+        count++
+        totalCapture += captureNs
+        totalSend += nowNs - sentNs
+        val elapsed = nowNs - start
+        if (elapsed < 2_000_000_000L) return
+        last = Sample(fast, (totalCapture / count / 1_000_000).toInt(),
+            (totalSend / count / 1_000_000).toInt(), (10_000_000_000L * count / elapsed).toInt())
+        startNs = nowNs
+        totalCapture = 0
+        totalSend = 0
+        count = 0
+    }
+}
+
+internal suspend fun copyTextureSample(view: TextureView, target: Bitmap): Boolean =
+    withContext(Dispatchers.Main.immediate) {
+        view.isShown && view.isAvailable && view.getBitmap(target) != null
+    }
 
 /** Capture at most 10 times/s. A slow acknowledgement only keeps the newest sample. */
 internal suspend fun streamLatestFrames(

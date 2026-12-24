@@ -2,6 +2,9 @@
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">When enabled, Touch TV sends small video frames from its player to this HyperHDR device during playback. Frames travel unencrypted over your local network and stay on that network. All saved accounts on this TV share this setting.</string>
   <string name="tv_hyperhdr_enable">Send frames during playback</string>
+  <string name="tv_hyperhdr_fast_capture">Fast capture (TextureView)</string>
+  <string name="tv_hyperhdr_fast_capture_notice">Fast capture may affect HDR playback or limit video resolution.</string>
+  <string name="tv_hyperhdr_stats">Last measurement (%1$s) · Capture %2$d ms · Send %3$d ms · %4$.1f fps</string>
   <string name="tv_hyperhdr_on">On</string>
   <string name="tv_hyperhdr_off">Off</string>
   <string name="tv_hyperhdr_host">Private IPv4 address (TCP port 19444)</string>

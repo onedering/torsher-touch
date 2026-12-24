@@ -1,5 +1,17 @@
 # История изменений
 
+## 1.12.0-002-beta1
+
+### Русский
+
+- **HyperHDR на ТВ.** Размер кадра уменьшен до 48 × 27. Если приёмник занят, плеер пропускает устаревшие кадры. Подсветка сохраняет последний кадр до 4,5 секунды при перебоях связи. При паузе или выходе плеер отправляет команду отключения.
+- Тестовое обновление поверх 1.12.0-001. Частоту смены цветов нужно проверить на телевизоре.
+
+### English
+
+- **HyperHDR on TV.** The player samples video at 48 × 27 and skips stale frames while the receiver is busy. The last frame stays active for up to 4.5 seconds if the connection drops. Pausing or exiting requests an immediate release.
+- Test build for installation over 1.12.0-001. Color update speed still needs verification on a physical TV.
+
 ## [1.12.0-001](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-001) · 24 декабря 2026
 
 ### Русский

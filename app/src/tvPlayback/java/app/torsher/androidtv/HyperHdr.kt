@@ -44,9 +44,11 @@ internal fun isHyperHdrHost(host: String): Boolean {
         (octets[0] == 192 && octets[1] == 168)
 }
 
-internal const val HDR_WIDTH = 96
-internal const val HDR_HEIGHT = 54
+internal const val HDR_WIDTH = 48
+internal const val HDR_HEIGHT = 27
 private const val PRIORITY = 150
+// Real TV decoders can leave gaps of up to 3.8 s. Pause still clears immediately.
+private const val FRAME_LEASE_MS = 4500
 private const val TIMEOUT_MS = 1500
 
 internal fun packRgb(pixels: IntArray, rgb: ByteArray) {
@@ -102,14 +104,16 @@ internal class HyperHdrConnection(socket: Socket) {
     fun image(rgb: ByteArray) {
         require(rgb.size == HDR_WIDTH * HDR_HEIGHT * 3)
         request("image", JSONObject()
-            .put("origin", "Torsher Touch TV").put("priority", PRIORITY).put("duration", 1000)
+            .put("origin", "Torsher Touch TV").put("priority", PRIORITY).put("duration", FRAME_LEASE_MS)
             .put("format", "rgb").put("imagewidth", HDR_WIDTH).put("imageheight", HDR_HEIGHT)
             .put("imagedata", Base64.encodeToString(rgb, Base64.NO_WRAP)))
         sent = true
     }
 
     fun clear() {
-        if (sent) request("clear", JSONObject().put("priority", PRIORITY))
+        if (!sent) return
+        request("clear", JSONObject().put("priority", PRIORITY))
+        sent = false
     }
 }
 

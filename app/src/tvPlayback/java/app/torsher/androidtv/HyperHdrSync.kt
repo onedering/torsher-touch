@@ -13,6 +13,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -51,22 +53,18 @@ internal class HyperHdrSync(private val surface: SurfaceView, private val scope:
             session.withLock {
                 val bitmap = createBitmap(HDR_WIDTH, HDR_HEIGHT)
                 val pixels = IntArray(HDR_WIDTH * HDR_HEIGHT)
-                val rgb = ByteArray(pixels.size * 3)
                 var backoff = 2000L
                 while (isActive) {
                     withHyperHdr(settings.host) { receiver ->
-                        while (isActive) {
+                        streamLatestFrames(capture = {
                             if (copyVideoSample(surface, bitmap)) {
                                 bitmap.getPixels(pixels, 0, HDR_WIDTH, 0, 0, HDR_WIDTH, HDR_HEIGHT)
-                                packRgb(pixels, rgb)
-                                currentCoroutineContext().ensureActive()
-                                receiver.image(rgb)
-                                backoff = 2000L
-                                delay(100)
-                            } else {
-                                // No frame yet, protected content or a replaced surface.
-                                delay(500)
-                            }
+                                // The sender may still own the previous frame.
+                                ByteArray(pixels.size * 3).also { packRgb(pixels, it) }
+                            } else null
+                        }) { rgb ->
+                            receiver.image(rgb)
+                            backoff = 2000L
                         }
                     }
                     delay(backoff)
@@ -77,17 +75,37 @@ internal class HyperHdrSync(private val surface: SurfaceView, private val scope:
     }
 }
 
-internal suspend fun copyVideoSample(surface: SurfaceView, target: Bitmap): Boolean =
-    withContext(Dispatchers.Main.immediate) {
-        if (!surface.isShown || !surface.holder.surface.isValid) return@withContext false
-        suspendCancellableCoroutine { result ->
-            try {
-                PixelCopy.request(surface, target, { status ->
-                    result.resume(status == PixelCopy.SUCCESS)
-                }, Handler(Looper.getMainLooper()))
-            } catch (_: IllegalArgumentException) {
-                // Surface may be destroyed between isValid and the request.
-                result.resume(false)
-            }
+/** Capture at most 10 times/s. A slow acknowledgement only keeps the newest sample. */
+internal suspend fun streamLatestFrames(
+    capture: suspend () -> ByteArray?,
+    send: suspend (ByteArray) -> Unit
+) {
+    flow {
+        while (currentCoroutineContext().isActive) {
+            val start = System.nanoTime()
+            val frame = capture()
+            emit(frame)
+            val elapsedMs = (System.nanoTime() - start) / 1_000_000L
+            delay(if (frame == null) 500L else (100L - elapsedMs).coerceAtLeast(0L))
+        }
+    }.conflate().collect { frame ->
+        currentCoroutineContext().ensureActive()
+        if (frame != null) send(frame)
+    }
+}
+
+internal suspend fun copyVideoSample(surface: SurfaceView, target: Bitmap): Boolean {
+    val source = withContext(Dispatchers.Main.immediate) {
+        if (surface.isShown) surface.holder.surface.takeIf { it.isValid } else null
+    } ?: return false
+    return suspendCancellableCoroutine { result ->
+        try {
+            PixelCopy.request(source, target, { status ->
+                result.resume(status == PixelCopy.SUCCESS)
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: IllegalArgumentException) {
+            // Surface may be destroyed between isValid and the request.
+            result.resume(false)
         }
     }
+}

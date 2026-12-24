@@ -4,6 +4,12 @@ import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.Socket
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,6 +20,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class HyperHdrTest {
+    @Test fun stalledSenderSkipsObsoleteFramesAndStopsOnCancellation() = runBlocking {
+        val sent = mutableListOf<Int>()
+        val captured = CompletableDeferred<Unit>()
+        val received = CompletableDeferred<Unit>()
+        var index = 0
+        val job = launch {
+            streamLatestFrames(capture = {
+                if (++index > 3) {
+                    captured.complete(Unit)
+                    awaitCancellation()
+                }
+                byteArrayOf(index.toByte())
+            }) { bytes ->
+                sent.add(bytes.single().toInt())
+                if (sent.size == 1) captured.await() else received.complete(Unit)
+            }
+        }
+        withTimeout(5000) { received.await() }
+        job.cancelAndJoin()
+        assertEquals(listOf(1, 3), sent)
+    }
+
     @Test fun onlyAcceptsPrivateIpv4Literals() {
         for (ip in listOf("10.0.0.1", "172.16.0.1", "172.31.0.1", "192.168.1.30"))
             assertTrue(ip, isHyperHdrHost(ip))
@@ -24,12 +52,20 @@ class HyperHdrTest {
 
     private val sys = """{"success":true,"command":"sysinfo","tan":1,"info":{"hyperhdr":{"version":"22.0.0"}}}"""
     private val server = """{"success":true,"command":"serverinfo","tan":2,"info":{"priorities":[]}}"""
+    private fun imageReply(transaction: Int) = """{"success":true,"command":"image","tan":$transaction}"""
+
     private class Peer(vararg replies: String) : Socket() {
         private val responses = (replies.joinToString("\n") + "\n").byteInputStream()
-        private val sent = ByteArrayOutputStream()
+        private val sent = object : ByteArrayOutputStream() {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                if (this@Peer.isClosed) throw IOException("Socket closed")
+                super.write(bytes, offset, length)
+            }
+        }
         override fun getInputStream() = responses
         override fun getOutputStream() = sent
-        fun messages() = sent.toString("UTF-8").lineSequence().filter { it.isNotBlank() }.map { JSONObject(it) }.toList()
+        fun lines() = sent.toString("UTF-8").lineSequence().filter { it.isNotBlank() }.toList()
+        fun messages() = lines().map { JSONObject(it) }
     }
 
     @Test fun readOnlyCheckDoesNotTouchTheLedStrip() {
@@ -38,35 +74,90 @@ class HyperHdrTest {
         assertEquals(listOf("sysinfo", "serverinfo"), peer.messages().map { it.getString("command") })
     }
 
-    @Test fun refusesUnrelatedServiceWrongTransactionAndOccupiedPriority() {
-        val occupied = server.replace("[]", """[{"priority":150,"active":true}]""")
-        for (peer in listOf(Peer(sys.replace("hyperhdr", "other")), Peer(sys, occupied),
+    @Test fun refusesUnrelatedServiceWrongTransactionAndUnauthorizedClient() {
+        for (peer in listOf(Peer(sys.replace("hyperhdr", "other")),
             Peer(sys, server.replace(":2,", ":9,")), Peer("""{"success":false,"error":"No Authorization"}"""))) {
             assertThrows(IOException::class.java) { HyperHdrConnection(peer).handshake() }
             assertTrue(peer.messages().none { it.has("imagedata") })
         }
     }
 
-    @Test fun sendsPackedRgbWithALeaseAndClearsOnlyItsOwnPriority() {
-        val peer = Peer(sys, server, """{"success":true,"command":"image","tan":3}""",
-            """{"success":true,"command":"clear","tan":4}""")
+    @Test fun leavesAnOccupiedPriorityAlone() {
+        val occupied = server.replace("[]", """[{"priority":150,"active":true}]""")
+        val peer = Peer(sys, occupied)
+        val client = HyperHdrConnection(peer)
+        assertThrows(IOException::class.java) { client.handshake() }
+        client.clear()
+        assertEquals(listOf("sysinfo", "serverinfo"), peer.messages().map { it.getString("command") })
+    }
+
+    @Test fun sendsPackedRgbWithABoundedPayload() {
+        val peer = Peer(sys, server, imageReply(3))
         val client = HyperHdrConnection(peer)
         val pixels = IntArray(HDR_WIDTH * HDR_HEIGHT) { 0xff01a2fe.toInt() }
         val rgb = ByteArray(pixels.size * 3)
         packRgb(pixels, rgb)
-        assertArrayEquals(byteArrayOf(1, 0xa2.toByte(), 0xfe.toByte()), rgb.copyOf(3))
         client.handshake()
         client.image(rgb)
-        client.clear()
-        val messages = peer.messages()
-        assertEquals(listOf("sysinfo","serverinfo","image","clear"), messages.map { it.getString("command") })
-        val image = messages[2]
+
+        val image = peer.messages().last()
+        assertEquals("image", image.getString("command"))
         assertEquals(150, image.getInt("priority"))
-        assertEquals(1000, image.getInt("duration"))
+        assertEquals(4500, image.getInt("duration"))
         assertEquals("rgb", image.getString("format"))
-        assertEquals(HDR_WIDTH, image.getInt("imagewidth"))
-        assertEquals(HDR_HEIGHT, image.getInt("imageheight"))
-        assertArrayEquals(rgb, Base64.decode(image.getString("imagedata"), Base64.NO_WRAP))
-        assertEquals(150, messages.last().getInt("priority"))
+        assertEquals(48, image.getInt("imagewidth"))
+        assertEquals(27, image.getInt("imageheight"))
+        val payload = Base64.decode(image.getString("imagedata"), Base64.NO_WRAP)
+        assertEquals(3888, payload.size)
+        val pixel = byteArrayOf(1, 0xa2.toByte(), 0xfe.toByte())
+        assertArrayEquals(ByteArray(3888) { pixel[it % pixel.size] }, payload)
+        val wireBytes = peer.lines().last().toByteArray(Charsets.UTF_8).size + 1
+        assertTrue("Image request exceeded 5400 bytes: $wireBytes", wireBytes <= 5400)
+    }
+
+    @Test fun renewsPriorityAcrossMeasuredFrameGapsAndLetsItExpireAfterDisconnect() {
+        val peer = Peer(sys, server, imageReply(3), imageReply(4), imageReply(5), imageReply(6))
+        val client = HyperHdrConnection(peer)
+        val rgb = ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)
+        client.handshake()
+
+        var sentAt = 0
+        var expiresAt = 0
+        for ((index, gap) in listOf(0, 1500, 1800, 3820).withIndex()) {
+            sentAt += gap
+            if (index > 0) {
+                assertTrue("Priority 150 expired during a ${gap} ms frame gap", sentAt < expiresAt)
+            }
+            client.image(rgb)
+            val image = peer.messages().last()
+            assertEquals("image", image.getString("command"))
+            assertEquals(150, image.getInt("priority"))
+            expiresAt = sentAt + image.getInt("duration")
+        }
+
+        peer.close()
+        assertThrows(IOException::class.java) { client.clear() }
+        assertEquals(
+            listOf("sysinfo", "serverinfo", "image", "image", "image", "image"),
+            peer.messages().map { it.getString("command") },
+        )
+        assertEquals(4500, expiresAt - sentAt)
+    }
+
+    @Test fun sendsOneClearForItsPriorityOnPause() {
+        val peer = Peer(sys, server, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
+        val client = HyperHdrConnection(peer)
+        client.handshake()
+        client.image(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3))
+
+        client.clear()
+        val clear = peer.messages().last()
+        assertEquals("clear", clear.getString("command"))
+        assertEquals(150, clear.getInt("priority"))
+        client.clear()
+        assertEquals(
+            listOf("sysinfo", "serverinfo", "image", "clear"),
+            peer.messages().map { it.getString("command") },
+        )
     }
 }

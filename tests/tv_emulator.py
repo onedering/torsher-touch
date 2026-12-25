@@ -1,0 +1,117 @@
+"""Smoke-test Touch TV on the disposable English Android CI emulator."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+import re
+import sys
+from threading import Thread
+import time
+from xml.etree import ElementTree
+
+from emulator import REPORTS, adb, capture, shell
+
+APP = "local.torsher.touch.tv"
+ACTIVITY = APP + "/app.torsher.androidtv.TouchTvActivity"
+SHOWCASE = "Original server showcase"
+PANEL = "Torsher Touch TV"
+PAGE = f"""<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body {{ background: #19344a; color: white; text-align: center; font: 28px sans-serif; }}</style>
+<main class="home"><div class="rail"></div></main>
+<script>
+  torsherBridge.postMessage(JSON.stringify({{type: "ready"}}));
+  // Give the native Ready handler time to react before exposing the test label.
+  setTimeout(() => document.querySelector('.rail').textContent = '{SHOWCASE}', 500);
+</script>
+""".encode()
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/api/health":
+            content_type, body = "application/json", b'{"status":"ok"}'
+        elif self.path == "/?platform=tv":
+            content_type, body = "text/html; charset=utf-8", PAGE
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def wait_for_view(*expected, hidden=None, focus=None):
+    deadline = time.monotonic() + 25
+    labels, focused = set(), set()
+    while time.monotonic() < deadline:
+        path = "/sdcard/touch-tv-window.xml"
+        if "dumped" not in shell("uiautomator", "dump", path).lower():
+            continue
+        tree = ElementTree.fromstring(shell("cat", path))
+        nodes = [node for node in tree.iter("node") if node.get("package") == APP]
+        labels = {node.get(key) for node in nodes for key in ("text", "content-desc")} - {None, ""}
+        focused = {node.get("text") for node in nodes if node.get("focused") == "true"}
+        if (tree.get("rotation") in ("1", "3") and labels.issuperset(expected)
+                and hidden not in labels and (focus is None or focus in focused)):
+            return nodes
+        time.sleep(0.25)
+    raise RuntimeError(f"Expected {expected}, hidden={hidden}, focus={focus}; saw {labels}, focus={focused}")
+
+
+def exercise(port):
+    shell("am", "start", "-W", "-n", ACTIVITY)
+    nodes = wait_for_view("Connect")
+    field = next(node for node in nodes if node.get("class") == "android.widget.EditText")
+    left, top, right, bottom = map(int, re.findall(r"\d+", field.attrib["bounds"]))
+    shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+    shell("input", "text", f"127.0.0.1:{port}")
+    shell("input", "keyevent", "KEYCODE_ENTER")
+
+    wait_for_view(SHOWCASE, hidden=PANEL)
+    capture("tv-startup", landscape=True)
+    shell("input", "keyevent", "KEYCODE_MENU")
+    wait_for_view(PANEL, "HyperHDR", focus="What to watch")
+    capture("tv-panel", landscape=True)
+    shell("input", "keyevent", "KEYCODE_DPAD_DOWN")
+    wait_for_view(PANEL, focus="Collections")
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait_for_view(SHOWCASE, hidden=PANEL)
+    capture("tv-return", landscape=True)
+
+
+def check(apk):
+    if os.environ.get("GITHUB_ACTIONS") != "true" or shell("getprop", "ro.kernel.qemu") != "1":
+        raise RuntimeError("Run on a disposable GitHub Actions emulator only")
+    if "package:" + APP in shell("pm", "list", "packages", APP).splitlines():
+        raise RuntimeError("Expected a fresh Touch TV install")
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+        port = server.server_port
+        remote = f"tcp:{port}"
+        adb("reverse", "--no-rebind", remote, remote)
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            adb("install", apk)
+            shell("wm", "size", "1080x1920")
+            shell("wm", "density", "320")
+            shell("wm", "user-rotation", "lock", "1")
+            shell("input", "keyevent", "KEYCODE_WAKEUP")
+            shell("wm", "dismiss-keyguard")
+            exercise(port)
+            if APP in adb("logcat", "-d", "-b", "crash"):
+                raise RuntimeError("Touch TV crash in emulator log")
+        except Exception:
+            try:
+                capture("tv-failure", landscape=True)
+            except Exception as error:
+                print(f"Touch TV diagnostic screenshot: {error}", file=sys.stderr)
+            raise
+        finally:
+            server.shutdown()
+            adb("reverse", "--remove", remote)
+
+
+if __name__ == "__main__":
+    check(sys.argv[1])

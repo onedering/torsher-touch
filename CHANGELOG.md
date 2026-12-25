@@ -1,5 +1,19 @@
 # История изменений
 
+## [1.12.0-002-beta3](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta3) · 25 декабря 2026
+
+### Русский
+
+- **Touch TV** открывает оригинальную витрину Torsher сразу после входа. На главной нажми «Меню» или «Назад», чтобы открыть справа «Что посмотреть», «Подборки», HyperHDR и настройки.
+- В подборках появились вертикальные постеры, широкие карточки продолжения просмотра и белая рамка фокуса. «Назад» закрывает панель и возвращает управление витрине.
+- Установи APK для своего устройства поверх beta2. В мобильном интерфейсе изменений нет. Проверки в эмуляторе используют тестовую витрину. На реальном телевизоре ещё нужно проверить пульт и задержку HyperHDR.
+
+### English
+
+- **Touch TV** now opens the original Torsher storefront after sign-in. Press Menu or Back on Home to open the side panel with What to watch, Collections, HyperHDR and settings.
+- Collections now use portrait posters, wide continue-watching cards and white focus rings. Back dismisses the panel and returns control to the storefront.
+- Install the matching APK over beta2. The mobile UI is unchanged. Emulator checks use a test storefront. Remote navigation and HyperHDR latency still need verification on a physical TV.
+
 ## [1.12.0-002-beta2](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta2) · 25 декабря 2026
 
 ### Русский

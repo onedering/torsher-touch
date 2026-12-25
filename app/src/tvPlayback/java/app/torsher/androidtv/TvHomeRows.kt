@@ -78,7 +78,8 @@ internal fun TvHomeRows(api: NativeCatalog, mix: HomeMix, open: (String) -> Unit
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(rows, key = { index, shelf -> "${shelf.kind}:$index:${shelf.label}" }) { _, shelf ->
-            TvShelf(api, shelf.label, shelf.cards.distinctBy { it.homeId() }, cardId = { it.homeId() }, open = open)
+            TvShelf(api, shelf.label, shelf.cards.distinctBy { it.homeId() }, cardId = { it.homeId() },
+                wide = shelf.kind == "continue", open = open)
         }
         if (loading || notice != 0 || rows.isEmpty()) item(key = "status") {
             Column(

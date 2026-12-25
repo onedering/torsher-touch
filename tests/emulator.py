@@ -22,9 +22,15 @@ def shell(*args):
 
 
 def capture(name, *, landscape=False):
-    png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
+    # UIAutomator can report the new rotation before the compositor switches buffers.
+    deadline = time.monotonic() + 6
+    while True:
+        png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
+        width, height = struct.unpack(">II", png[16:24])
+        if name == "failure" or (width > height) == landscape or time.monotonic() >= deadline:
+            break
+        time.sleep(0.3)
     (REPORTS / f"{name}.png").write_bytes(png)
-    width, height = struct.unpack(">II", png[16:24])
     print(f"{name}: {width}x{height}", flush=True)
     if name != "failure" and (width > height) != landscape:
         raise RuntimeError(f"Unexpected screen orientation for {name}")

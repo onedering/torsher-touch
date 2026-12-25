@@ -58,7 +58,7 @@ class TvHomeRowsTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
             Column {
-                TvTopTabs(TvLayer.HOME) { if (it == TvLayer.HOME) mix.shuffle("all") else target = it.name }
+                TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
                 TvHomeRows(api, mix, open = { target = it }, fallback = { target = "server" })
             }
         }
@@ -76,6 +76,55 @@ class TvHomeRowsTest {
         compose.waitForIdle()
     }
 
+    @Test fun onlyAnExplicitTouchTitleCanRestoreAnExtraShelf() {
+        val nav = TvNavigation()
+        assertEquals(TvLayer.SHOWCASE, nav.current)
+        assertEquals(null, nav.returnTo)
+        nav.show(TvLayer.HUB)
+        assertEquals(TvLayer.SHOWCASE, nav.content)
+        nav.show(nav.content)
+        for (page in listOf(TvLayer.MIX, TvLayer.PICKER)) {
+            nav.show(page)
+            nav.show(TvLayer.HUB)
+            assertEquals(page, nav.content)
+            nav.show(nav.content)
+            nav.openTitle()
+            assertEquals(TvLayer.SHOWCASE, nav.current)
+            assertEquals(page, nav.returnTo)
+            nav.resume(page)
+            assertEquals(page, nav.current)
+            assertEquals(null, nav.returnTo)
+            nav.openTitle()
+            // An account change or fresh page must invalidate any delayed return.
+            nav.reset()
+            nav.resume(page)
+            assertEquals(TvLayer.SHOWCASE, nav.current)
+            assertEquals(null, nav.returnTo)
+        }
+    }
+
+    @Test fun touchPanelOpensPickerCollectionsAndLightingWithRemote() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.setContent {
+            TvHub(onShowcase = { target = "server" }, onCollections = { target = "mix" },
+                onPick = { target = "pick" }, onExit = {}, onTrailers = {}, onPrivacy = {},
+                onAccounts = {}, onLanguage = {}, onLighting = { target = "light" })
+        }
+        compose.onNodeWithText("Что посмотреть").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals("pick", target)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals("mix", target)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals("server", target)
+        repeat(3) { press(Key.DirectionDown) }
+        compose.onNodeWithText("HyperHDR").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals("light", target)
+    }
+
     @Test fun server112DownloadsAreLocalizedOnlyWhenPresent() {
         val resources = compose.activity.resources
         val row = JSONObject("""{"id":"libraryDownloading","kind":"posters",
@@ -90,9 +139,9 @@ class TvHomeRowsTest {
     @Test fun remoteNavigatesTheTopTabsWithoutReloadingOnFocus() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
-            TvTopTabs(TvLayer.HOME) { if (it == TvLayer.HOME) mix.shuffle("all") else target = it.name }
+            TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
         }
-        compose.onNodeWithText("Главное").assertIsFocused()
+        compose.onNodeWithText("Подборки").assertIsFocused()
         for (page in listOf(TvLayer.PICKER, TvLayer.SHOWCASE, TvLayer.HUB)) {
             press(Key.DirectionRight)
             assertEquals(0, mix.round("all"))
@@ -108,7 +157,7 @@ class TvHomeRowsTest {
         await("Продолжение")
         await("Жанр ${initial.first()}")
         compose.waitUntil(5_000) { topics.size == 3 }
-        compose.onNodeWithText("Главное").assertIsFocused()
+        compose.onNodeWithText("Подборки").assertIsFocused()
         press(Key.DirectionDown)
         compose.onNodeWithText("Продолжение").assertIsFocused()
         press(Key.DirectionCenter)
@@ -119,7 +168,7 @@ class TvHomeRowsTest {
         assertEquals("genre-${initial.first()}", target)
         press(Key.DirectionUp)
         press(Key.DirectionUp)
-        compose.onNodeWithText("Главное").assertIsFocused()
+        compose.onNodeWithText("Подборки").assertIsFocused()
         press(Key.DirectionCenter)
         val refreshed = homeTopics("all", mix.seed, round = 1).take(3).map { it.genre }
         await("Жанр ${refreshed.first()}")

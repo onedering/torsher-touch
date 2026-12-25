@@ -103,7 +103,7 @@ internal fun JSONObject.homeShelves(resources: Resources) = homeItems("rows").ma
 }
 
 @Composable
-private fun JSONObject.captionHome(): String {
+internal fun JSONObject.captionHome(): String {
     val duration = optDouble("duration",0.0)
     val left = duration - optDouble("position",0.0)
     val episode = optInt("episode")

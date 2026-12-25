@@ -41,6 +41,18 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def focused_labels(nodes):
+    # Compose gives focus to the clickable row. Its visible text may be on a child.
+    return {
+        label
+        for row in nodes
+        if row.get("focused") == "true" and row.get("clickable") == "true"
+        for child in row.iter("node")
+        for label in (child.get("text"), child.get("content-desc"))
+        if label
+    }
+
+
 def wait_for_view(*expected, hidden=None, focus=None):
     deadline = time.monotonic() + 25
     labels, focused = set(), set()
@@ -51,9 +63,9 @@ def wait_for_view(*expected, hidden=None, focus=None):
         tree = ElementTree.fromstring(shell("cat", path))
         nodes = [node for node in tree.iter("node") if node.get("package") == APP]
         labels = {node.get(key) for node in nodes for key in ("text", "content-desc")} - {None, ""}
-        focused = {node.get("text") for node in nodes if node.get("focused") == "true"}
+        focused = focused_labels(nodes)
         if (tree.get("rotation") in ("1", "3") and labels.issuperset(expected)
-                and hidden not in labels and (focus is None or focus in focused)):
+                and hidden not in labels and (focus is None or focused == {focus})):
             return nodes
         time.sleep(0.25)
     raise RuntimeError(f"Expected {expected}, hidden={hidden}, focus={focus}; saw {labels}, focus={focused}")

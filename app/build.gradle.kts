@@ -70,7 +70,10 @@ android {
     }
 
     // Test TV-only components in the isolated debug package. Keep them out of mobile APKs.
-    sourceSets.getByName("debug").res.srcDir("src/tvPreview/res")
+    sourceSets.getByName("debug").apply {
+        kotlin.directories.add("src/tvPreview/java")
+        res.directories.add("src/tvPreview/res")
+    }
     for (variant in listOf("debug", "tvPreview")) {
         sourceSets.getByName(variant).kotlin.directories.add("src/tvPlayback/java")
     }

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Let instrumentation open the TV shell without changing the mobile launcher. -->
+    <activity android:name=".TouchTvActivity" android:exported="false"
+      android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+      android:windowSoftInputMode="adjustResize" />
+  </application>
+</manifest>

@@ -31,25 +31,25 @@ class PlayerTouchDeviceTest {
                 texture = LightingTexture(video)
                 activity.setContentView(FrameLayout(activity).apply {
                     addView(video)
-                    addView(texture)
+                    addView(texture.view)
                     addView(View(activity).apply { setBackgroundColor(Color.RED) })
                 })
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity { assertTrue(texture.select(settings) === texture) }
+            scenario.onActivity { assertTrue(texture.select(settings) === texture.view) }
             val bitmap = createBitmap(HDR_WIDTH, HDR_HEIGHT)
             runBlocking {
                 withTimeout(8000) {
                     while (true) {
                         var drawn = false
                         scenario.onActivity {
-                            if (texture.isAvailable) texture.lockCanvas()?.let { canvas ->
-                                try { canvas.drawColor(Color.BLUE) } finally { texture.unlockCanvasAndPost(canvas) }
+                            if (texture.view.isAvailable) texture.view.lockCanvas()?.let { canvas ->
+                                try { canvas.drawColor(Color.BLUE) } finally { texture.view.unlockCanvasAndPost(canvas) }
                                 drawn = true
                             }
                         }
                         delay(50)
-                        if (drawn && copyTextureSample(texture, bitmap) &&
+                        if (drawn && copyTextureSample(texture.view, bitmap) &&
                             bitmap.getPixel(HDR_WIDTH / 2, HDR_HEIGHT / 2) == Color.BLUE) break
                     }
                 }
@@ -57,11 +57,11 @@ class PlayerTouchDeviceTest {
             scenario.onActivity {
                 assertTrue(texture.select(settings.copy(enabled = false)) == null)
                 assertEquals(View.VISIBLE, video.visibility)
-                assertEquals(View.GONE, texture.visibility)
+                assertEquals(View.GONE, texture.view.visibility)
                 texture.hideOutput()
                 assertEquals(View.GONE, video.visibility)
             }
-            assertTrue(runBlocking { !copyTextureSample(texture, bitmap) })
+            assertTrue(runBlocking { !copyTextureSample(texture.view, bitmap) })
         }
     }
 

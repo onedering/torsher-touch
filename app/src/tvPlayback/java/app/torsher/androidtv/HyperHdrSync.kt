@@ -6,8 +6,8 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
-import android.view.View
 import androidx.core.graphics.createBitmap
+import androidx.core.view.isVisible
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +54,7 @@ internal class HyperHdrSync(
         if (running?.isActive == true) return
         val settings = HyperHdrSettings.load(surface.context)
         if (!settings.enabled) return
-        val fast = texture.visibility == View.VISIBLE
+        val fast = texture.isVisible
         running = scope.launch(Dispatchers.IO) {
             // A fast seek or resume must not let the previous session clear the new one.
             session.withLock {
@@ -124,7 +124,9 @@ internal class HyperHdrStats(private val fast: Boolean) {
 
 internal suspend fun copyTextureSample(view: TextureView, target: Bitmap): Boolean =
     withContext(Dispatchers.Main.immediate) {
-        view.isShown && view.isAvailable && view.getBitmap(target) != null
+        if (!view.isShown || !view.isAvailable) return@withContext false
+        view.getBitmap(target)
+        true
     }
 
 /** Capture at most 10 times/s. A slow acknowledgement only keeps the newest sample. */

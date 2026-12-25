@@ -2,6 +2,9 @@
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">启用后，Touch TV 会在播放期间将播放器中的缩小视频帧发送到这台 HyperHDR 设备。视频帧在本地网络中以未加密方式传输，仅留在本地网络中。这台电视上的所有已保存账号共用此设置。</string>
   <string name="tv_hyperhdr_enable">播放时发送视频帧</string>
+  <string name="tv_hyperhdr_fast_capture">快速采集 (TextureView)</string>
+  <string name="tv_hyperhdr_fast_capture_notice">快速采集可能影响 HDR 播放或限制视频分辨率。</string>
+  <string name="tv_hyperhdr_stats">上次测量 (%1$s) · 采集 %2$d 毫秒 · 发送 %3$d 毫秒 · %4$.1f 帧/秒</string>
   <string name="tv_hyperhdr_on">开</string>
   <string name="tv_hyperhdr_off">关</string>
   <string name="tv_hyperhdr_host">私有 IPv4 地址（TCP 端口 19444）</string>

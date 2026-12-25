@@ -1,14 +1,18 @@
 # История изменений
 
-## 1.12.0-002-beta2
+## [1.12.0-002-beta2](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta2) · 25 декабря 2026
 
 ### Русский
 
-В настройках HyperHDR можно включить захват через TextureView и после просмотра сравнить частоту кадров, время захвата и ожидания ответа. По умолчанию плеер использует SurfaceView. При смене режима открой видео заново. На отдельных устройствах TextureView может ограничить HDR и разрешение.
+- **Touch TV.** В настройках HyperHDR появился быстрый захват через TextureView. Включи его, сохрани и открой видео заново. После просмотра в том же меню можно сравнить частоту кадров, длительность захвата и ожидания ответа. По умолчанию плеер использует SurfaceView. На некоторых ТВ TextureView ограничивает HDR или разрешение.
+- При задержке ответа плеер отправляет самый свежий кадр 48 × 27. При обрыве связи подсветка хранит кадр до 4,5 секунды. На паузе плеер отправляет команду отключения.
+- **Установка.** Выбери APK для своего устройства. На телефонах и планшетах сохранён штатный видеовыход. Это тестовый выпуск. Задержку подсветки нужно проверить на конкретном ТВ.
 
 ### English
 
-HyperHDR settings now offer optional TextureView capture and display recent capture time, send time and frame rate. SurfaceView remains the default. Reopen the video after switching modes. TextureView can limit HDR or resolution on some devices.
+- **Touch TV.** HyperHDR settings now offer optional TextureView capture and display recent capture time, send time and frame rate. SurfaceView remains the default. Save and reopen the video after switching modes. TextureView can limit HDR or resolution on some devices.
+- The player keeps only the newest 48 × 27 sample while waiting for a reply. The last sample expires after 4.5 seconds if the connection drops. Pausing requests an immediate release.
+- **Installation.** Choose the APK for your device. Phones and tablets keep their existing video output. This is a test release. Check lighting latency on your particular TV.
 
 ## 1.12.0-002-beta1
 

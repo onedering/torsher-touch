@@ -8,11 +8,14 @@ import android.util.Log
 import android.view.Gravity
 import android.view.SurfaceView
 import android.view.TextureView
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -159,6 +162,20 @@ internal class NativePlayer(
         exo.setMediaItem(MediaItem.fromUri(command.url))
         exo.prepare()
         publish()
+    }
+
+    /** Return once per source to a direct video surface. Keep decoder, position and audio. */
+    internal fun useDirectSurface() {
+        val output = texture ?: return
+        val exo = player ?: return
+        texture = null
+        onPlaybackChanged(false)
+        output.keepScreenOn = false
+        surface.visibility = View.VISIBLE
+        surface.keepScreenOn = exo.isPlaying
+        exo.setVideoSurfaceView(surface)
+        output.visibility = View.GONE
+        if (exo.isPlaying) onPlaybackChanged(true)
     }
 
     private fun play() {
@@ -392,6 +409,11 @@ internal class NativePlayer(
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            if (texture != null && tracks.groups.any { group ->
+                    group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { index ->
+                        group.isTrackSelected(index) && preferDirectVideo(group.getTrackFormat(index))
+                    }
+                }) useDirectSurface()
             state.audio = tracks.groups
                 .filter { it.type == C.TRACK_TYPE_AUDIO }
                 .map { group ->
@@ -402,6 +424,8 @@ internal class NativePlayer(
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (texture != null && (aboveFullHd(videoSize.width, videoSize.height) ||
+                    player?.videoFormat?.let(::preferDirectVideo) == true)) useDirectSurface()
             surface.resize(if (inPip) VideoScale.Fit else scale, videoSize)
         }
 
@@ -462,6 +486,16 @@ internal fun playbackBufferTarget(heapBytes: Long): Int? {
 
 internal fun playbackTracks(current: TrackSelectionParameters): TrackSelectionParameters =
     current.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+
+private fun aboveFullHd(width: Int, height: Int) =
+    maxOf(width, height) > 1920 || minOf(width, height) > 1080
+
+@OptIn(UnstableApi::class)
+internal fun preferDirectVideo(format: Format): Boolean {
+    val transfer = format.colorInfo?.colorTransfer
+    return aboveFullHd(format.width, format.height) || transfer == C.COLOR_TRANSFER_ST2084 ||
+        transfer == C.COLOR_TRANSFER_HLG || format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
+}
 
 /** Measure before layout so rotation and PiP don't request a second layout pass. */
 internal class VideoSurface(context: Context) : SurfaceView(context) {

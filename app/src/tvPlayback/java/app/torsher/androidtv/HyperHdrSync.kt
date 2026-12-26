@@ -30,6 +30,7 @@ internal class HyperHdrSync(
     private val surface: SurfaceView,
     private val scope: CoroutineScope,
     private val texture: TextureView,
+    private val onSlowTexture: () -> Unit,
 ) {
     private val session = Mutex()
     private var running: Job? = null
@@ -69,6 +70,7 @@ internal class HyperHdrSync(
         val copyThread = if (fast) null else HandlerThread("HyperHdrPixelCopy").apply { start() }
         try {
             val callbackHandler = copyThread?.let { Handler(it.looper) }
+            val budget = TextureCaptureBudget()
             var backoff = 2000L
             while (currentCoroutineContext().isActive) {
                 withHyperHdr(host) { receiver ->
@@ -77,7 +79,17 @@ internal class HyperHdrSync(
                         val start = System.nanoTime()
                         val status = when {
                             callbackHandler != null -> videoSampleStatus(surface, bitmap, callbackHandler)
-                            copyTextureSample(texture, bitmap) -> PixelCopy.SUCCESS
+                            copyTextureSample(texture, bitmap) -> {
+                                if (budget.overloaded(System.nanoTime() - start)) {
+                                    // A cancelled collector must never change the next video's output.
+                                    withContext(Dispatchers.Main.immediate) {
+                                        ensureActive()
+                                        onSlowTexture()
+                                    }
+                                    return@streamLatestFrames null
+                                }
+                                PixelCopy.SUCCESS
+                            }
                             else -> PixelCopy.ERROR_SOURCE_INVALID
                         }
                         if (status != PixelCopy.SUCCESS) {
@@ -102,6 +114,15 @@ internal class HyperHdrSync(
         } finally {
             copyThread?.quitSafely()
         }
+    }
+}
+
+/** getBitmap runs on the UI thread. Allow one startup hiccup, never sustained stalls. */
+internal class TextureCaptureBudget {
+    private var slow = 0
+    fun overloaded(elapsedNs: Long): Boolean {
+        slow = if (elapsedNs >= 20_000_000L) slow + 1 else 0
+        return slow >= 2 || elapsedNs >= 100_000_000L
     }
 }
 

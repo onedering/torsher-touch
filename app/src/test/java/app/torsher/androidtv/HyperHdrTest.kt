@@ -2,6 +2,10 @@ package app.torsher.androidtv
 
 import android.util.Base64
 import android.view.PixelCopy
+import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.Socket
@@ -21,6 +25,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class HyperHdrTest {
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @Test fun directSurfaceProtectsLargeVideoHdrAndDolbyVision() {
+        val hd = Format.Builder().setWidth(1920).setHeight(1080).build()
+        assertFalse(preferDirectVideo(hd))
+        assertFalse(preferDirectVideo(hd.buildUpon().setWidth(1080).setHeight(1920).build()))
+        assertTrue(preferDirectVideo(hd.buildUpon().setWidth(3840).setHeight(1600).build()))
+        assertTrue(preferDirectVideo(hd.buildUpon().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).build()))
+        for (transfer in listOf(C.COLOR_TRANSFER_HLG, C.COLOR_TRANSFER_ST2084)) {
+            val color = ColorInfo.Builder().setColorTransfer(transfer).build()
+            assertTrue(preferDirectVideo(hd.buildUpon().setColorInfo(color).build()))
+        }
+    }
+
+    @Test fun aSingleSmallHiccupDoesNotDisableFastCapture() {
+        val budget = TextureCaptureBudget()
+        assertFalse(budget.overloaded(24_000_000))
+        assertFalse(budget.overloaded(5_000_000))
+        assertFalse(budget.overloaded(24_000_000))
+        assertTrue(budget.overloaded(24_000_000))
+        assertTrue(TextureCaptureBudget().overloaded(100_000_000))
+    }
+
     @Test fun timingWindowSeparatesCaptureAndSendFromFrameRate() {
         val stats = HyperHdrStats(true)
         for (i in 0..20) {

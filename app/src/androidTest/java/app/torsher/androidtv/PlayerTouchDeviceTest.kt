@@ -1,6 +1,8 @@
 package app.torsher.androidtv
 
 import android.graphics.Color
+import android.net.Uri
+import java.io.File
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -21,6 +23,58 @@ import org.junit.Test
 
 /** Exercise the actual WebView coordinate conversion on an inset, scaled page. */
 class PlayerTouchDeviceTest {
+    @Test fun slowCaptureFallbackPreservesPlaybackAndFrames() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val file = File(instrumentation.targetContext.cacheDir, "fallback.mkv")
+        instrumentation.context.assets.open("playback/fixture.mkv").use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        }
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            lateinit var video: VideoSurface
+            lateinit var texture: LightingTexture
+            lateinit var player: NativePlayer
+            scenario.onActivity { activity ->
+                video = VideoSurface(activity)
+                texture = LightingTexture(video)
+                activity.setContentView(FrameLayout(activity).apply {
+                    addView(video)
+                    addView(texture.view)
+                })
+            }
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                player = NativePlayer(activity, video, send = {}, onActiveChanged = {},
+                    textureProvider = { texture.select(HyperHdrSettings(true, "192.168.1.1", true)) })
+                player.handle(PlayerCommand.Load(Uri.fromFile(file).toString()))
+                player.handle(PlayerCommand.Play)
+            }
+            fun framesAfter(position: Long, frames: Int): VideoProgress = runBlocking {
+                withTimeout(12_000) {
+                    var value: VideoProgress? = null
+                    do {
+                        delay(100)
+                        scenario.onActivity { value = player.videoProgress() }
+                    } while ((value?.positionMs ?: 0) <= position || (value?.renderedFrames ?: 0) <= frames)
+                    requireNotNull(value)
+                }
+            }
+            try {
+                val before = framesAfter(400, 2)
+                scenario.onActivity {
+                    assertTrue(texture.view.isShown)
+                    player.useDirectSurface()
+                    player.useDirectSurface()
+                    assertEquals(View.GONE, texture.view.visibility)
+                    assertTrue(video.isShown)
+                }
+                framesAfter(before.positionMs + 500, before.renderedFrames + 2)
+                scenario.onActivity { assertTrue(video.holder.surface.isValid) }
+            } finally {
+                scenario.onActivity { player.release() }
+            }
+        }
+    }
+
     @Test fun textureSamplesOnlyVideoAndSwitchesBackToSurface() {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var video: VideoSurface

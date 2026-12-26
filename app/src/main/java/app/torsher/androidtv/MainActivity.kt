@@ -677,7 +677,7 @@ class MainActivity : ComponentActivity() {
     private inner class ShowcaseEvents(private val base: String) : Showcase.Events {
         override fun onMessage(message: ShowcaseMessage) {
             when (message) {
-                ShowcaseMessage.Ready -> Unit
+                ShowcaseMessage.Ready, is ShowcaseMessage.TvShortcut -> Unit
                 ShowcaseMessage.NetworkOnline -> refreshNativeHome()
                 ShowcaseMessage.PlayerMenu -> if (playing && !isInPictureInPictureMode) {
                     menu.show(player::playbackStats, player.scale, player::changeScale)

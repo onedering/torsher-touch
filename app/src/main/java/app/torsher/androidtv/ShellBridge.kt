@@ -11,6 +11,7 @@ const val BRIDGE_OBJECT = "torsherBridge"
 sealed interface ShowcaseMessage {
     /** Витрина подключила мост: дальше Back уходит ей событием */
     data object Ready : ShowcaseMessage
+    enum class TvShortcut : ShowcaseMessage { PICKER, PLAYER }
     data object PlayerMenu : ShowcaseMessage
     data object NetworkOnline : ShowcaseMessage
 
@@ -68,6 +69,8 @@ fun parseShowcaseMessage(json: String): ShowcaseMessage? {
 
     return when (type) {
         "ready" -> ShowcaseMessage.Ready
+        "touch.tv.picker" -> ShowcaseMessage.TvShortcut.PICKER
+        "touch.tv.player" -> ShowcaseMessage.TvShortcut.PLAYER
         "touch.menu" -> ShowcaseMessage.PlayerMenu
         "network.online" -> ShowcaseMessage.NetworkOnline
         "back.unhandled" -> ShowcaseMessage.BackUnhandled

@@ -83,7 +83,7 @@ class TvHomeRowsTest {
         nav.show(TvLayer.HUB)
         assertEquals(TvLayer.SHOWCASE, nav.content)
         nav.show(nav.content)
-        for (page in listOf(TvLayer.MIX, TvLayer.PICKER)) {
+        for (page in listOf(TvLayer.MIX, TvLayer.PICKER, TvLayer.PLAYER)) {
             nav.show(page)
             nav.show(TvLayer.HUB)
             assertEquals(page, nav.content)
@@ -107,7 +107,7 @@ class TvHomeRowsTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
             TvHub(onShowcase = { target = "server" }, onCollections = { target = "mix" },
-                onPick = { target = "pick" }, onExit = {}, onTrailers = {}, onPrivacy = {},
+                onPick = { target = "pick" }, onPlayer = { target = "player" }, onExit = {}, onTrailers = {}, onPrivacy = {},
                 onAccounts = {}, onLanguage = {}, onLighting = { target = "light" })
         }
         compose.onNodeWithText("Что посмотреть").assertIsFocused()
@@ -118,11 +118,30 @@ class TvHomeRowsTest {
         assertEquals("mix", target)
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
+        assertEquals("player", target)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
         assertEquals("server", target)
         repeat(3) { press(Key.DirectionDown) }
         compose.onNodeWithText("HyperHDR").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("light", target)
+    }
+
+    @Test fun playerTabOffersResumeWithoutRequestingDiscoveryGenres() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.setContent {
+            Column {
+                TvTopTabs(TvLayer.PLAYER) { target = it.name }
+                TvHomeRows(api, mix, open = { target = it }, fallback = {}, playerOnly = true)
+            }
+        }
+        await("Продолжение")
+        compose.onNodeWithText("Плеер").assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals("resume", target)
+        assertEquals(emptyList<String>(), topics.toList())
     }
 
     @Test fun server112DownloadsAreLocalizedOnlyWhenPresent() {

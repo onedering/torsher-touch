@@ -68,6 +68,7 @@ jobs:
           echo "1ede5e2b26dcb5a2ca2e972fb5ce7b6a818771cac3af0831b440236da1699f9b  $TORSHER_CSS" | sha256sum -c -
           python3 tests/layout.py "$TORSHER_CSS"
           python3 tests/player.py "$TORSHER_CSS"
+          python3 -B tests/tv_player.py
           python3 tests/recovery.py
           if [[ -f tests/appearance.py ]]; then python3 tests/appearance.py "$TORSHER_CSS"; fi
       - name: Test stable, beta and legacy packaging

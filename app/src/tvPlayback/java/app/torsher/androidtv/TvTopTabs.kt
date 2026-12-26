@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 internal enum class TvLayer(val label: Int) {
-    MIX(R.string.tv_collections), PICKER(R.string.pick_heading),
+    MIX(R.string.tv_collections), PICKER(R.string.pick_heading), PLAYER(R.string.nav_player),
     SHOWCASE(R.string.tv_showcase), HUB(R.string.nav_settings),
 }
 
@@ -46,7 +46,7 @@ internal class TvNavigation {
     }
 
     fun openTitle() {
-        check(content == TvLayer.MIX || content == TvLayer.PICKER)
+        check(content == TvLayer.MIX || content == TvLayer.PICKER || content == TvLayer.PLAYER)
         returnTo = content
         show(TvLayer.SHOWCASE)
     }
@@ -63,11 +63,11 @@ internal class TvNavigation {
     }
 }
 
-/** Only the two optional Touch screens have a switcher. Never overlay the server rail. */
+/** The server rail stays in the WebView. The switcher belongs to native pages. */
 @Composable
 internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(active) { if (active == TvLayer.MIX) first.requestFocus() }
+    LaunchedEffect(active) { if (active != TvLayer.PICKER) first.requestFocus() }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = tvInset, vertical = 10.dp)
             .selectableGroup().focusRestorer().focusGroup(),
@@ -76,7 +76,7 @@ internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
         for (page in TvLayer.entries) {
             var focused by remember { mutableStateOf(false) }
             val chosen = active == page
-            val modifier = if (page == TvLayer.MIX) Modifier.focusRequester(first) else Modifier
+            val modifier = if (page == active) Modifier.focusRequester(first) else Modifier
             Box(
                 modifier.onFocusChanged { focused = it.isFocused }
                     .clip(RoundedCornerShape(24.dp))
@@ -96,7 +96,7 @@ internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
 }
 
 @Composable
-internal fun TvHub(onShowcase: () -> Unit, onCollections: () -> Unit, onPick: () -> Unit,
+internal fun TvHub(onShowcase: () -> Unit, onCollections: () -> Unit, onPick: () -> Unit, onPlayer: () -> Unit,
                    onExit: () -> Unit, onTrailers: () -> Unit, onPrivacy: () -> Unit,
                    onAccounts: (() -> Unit)?, onLanguage: () -> Unit, onLighting: () -> Unit) {
     val first = remember { FocusRequester() }
@@ -112,6 +112,7 @@ internal fun TvHub(onShowcase: () -> Unit, onCollections: () -> Unit, onPick: ()
             ) {
                 TvOption(R.string.pick_heading, onPick, Modifier.focusRequester(first))
                 TvOption(R.string.tv_collections, onCollections)
+                TvOption(R.string.nav_player, onPlayer)
                 TvOption(R.string.tv_showcase, onShowcase)
                 Box(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(1.dp).background(Palette.glass))
                 if (onAccounts != null) TvOption(R.string.account_switch, onAccounts)

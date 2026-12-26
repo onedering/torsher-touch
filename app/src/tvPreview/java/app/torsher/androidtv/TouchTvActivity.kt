@@ -123,8 +123,9 @@ class TouchTvActivity : ComponentActivity() {
                         }
                     }
                     state.SaveableStateProvider(content.name) {
-                        if (content == TvLayer.MIX) {
-                            TvHomeRows(api, mix, open = ::openTitle, fallback = ::useServer)
+                        if (content == TvLayer.MIX || content == TvLayer.PLAYER) {
+                            TvHomeRows(api, mix, open = ::openTitle, fallback = ::useServer,
+                                playerOnly = content == TvLayer.PLAYER)
                         } else {
                             TvPicker(api, open = ::openTitle, close = ::useServer)
                         }
@@ -144,6 +145,7 @@ class TouchTvActivity : ComponentActivity() {
                             onShowcase = ::useServer,
                             onCollections = { showLayer(TvLayer.MIX) },
                             onPick = { showLayer(TvLayer.PICKER) },
+                            onPlayer = { showLayer(TvLayer.PLAYER) },
                             onExit = ::finish,
                             onAccounts = if (supportsAccounts()) ::switchAccount else null,
                             onTrailers = { showTrailerSettings() },
@@ -301,11 +303,11 @@ class TouchTvActivity : ComponentActivity() {
 
     // Back is also unhandled on the pairing and profile screens. Only the server's
     // rendered Home may open the menu. Ignore a late reply after navigation.
-    private fun requestHub(exitIfUnavailable: Boolean) {
+    private fun requestHub(exitIfUnavailable: Boolean, target: TvLayer = TvLayer.HUB) {
         val opened = showcase ?: return
         if (playing || layer != TvLayer.SHOWCASE) return
         val route = opened.view.url?.substringAfter('#', "")?.substringBefore('?')
-        if (!exitIfUnavailable && supportsAccounts() &&
+        if (target == TvLayer.HUB && !exitIfUnavailable && supportsAccounts() &&
             (route == "/connect" || route == "/profiles" || route?.startsWith("/guest/") == true)) {
             switchAccount()
             return
@@ -317,14 +319,14 @@ class TouchTvActivity : ComponentActivity() {
         val ticket = ++revision
         opened.view.evaluateJavascript(HOME_RENDERED) { home ->
             if (showcase !== opened || ticket != revision || playing || isFinishing) return@evaluateJavascript
-            if (home == "true") showLayer(TvLayer.HUB)
+            if (home == "true") showLayer(target)
             else if (exitIfUnavailable) finish()
         }
     }
 
     private fun openTitle(id: String) {
         val opened = showcase ?: return
-        if ((layer != TvLayer.PICKER && layer != TvLayer.MIX) ||
+        if ((layer != TvLayer.PICKER && layer != TvLayer.MIX && layer != TvLayer.PLAYER) ||
             playing || !opened.connected || opened.inPanel || id.isBlank()) return
         navigation.openTitle()
         val route = JSONObject.quote("/title/" + Uri.encode(id, ":"))
@@ -340,7 +342,7 @@ class TouchTvActivity : ComponentActivity() {
             when (layer) {
                 TvLayer.SHOWCASE -> if (showcase?.openTrailer() != true) requestHub(exitIfUnavailable = false)
                 TvLayer.HUB -> dismissMenu()
-                TvLayer.MIX, TvLayer.PICKER -> showLayer(TvLayer.HUB)
+                TvLayer.MIX, TvLayer.PICKER, TvLayer.PLAYER -> showLayer(TvLayer.HUB)
             }
         }
         return true
@@ -358,6 +360,8 @@ class TouchTvActivity : ComponentActivity() {
                 ShowcaseMessage.NetworkOnline -> Unit
                 ShowcaseMessage.BackUnhandled -> requestHub(exitIfUnavailable = true)
                 ShowcaseMessage.PlayerMenu -> Unit
+                ShowcaseMessage.TvShortcut.PICKER -> requestHub(false, TvLayer.PICKER)
+                ShowcaseMessage.TvShortcut.PLAYER -> requestHub(false, TvLayer.PLAYER)
                 ShowcaseMessage.ChangeServer -> showAddress()
                 is ShowcaseMessage.KeepScreenOn -> keepScreenOn(message.on)
                 is ShowcaseMessage.Player -> player.handle(message.command)
@@ -370,6 +374,7 @@ class TouchTvActivity : ComponentActivity() {
             revision++
             val path = route.substringBefore('?')
             if (path == "/" || path.isEmpty()) {
+                showcase?.view?.evaluateJavascript("window.dispatchEvent(new Event('tt-tv-home'))", null)
                 restoreAfterTitle()
                 return
             }
@@ -408,7 +413,7 @@ class TouchTvActivity : ComponentActivity() {
         override fun handleOnBackPressed() {
             val opened = showcase
             when {
-                layer == TvLayer.PICKER || layer == TvLayer.MIX -> useServer()
+                layer == TvLayer.PICKER || layer == TvLayer.MIX || layer == TvLayer.PLAYER -> useServer()
                 layer == TvLayer.HUB -> dismissMenu()
                 opened != null -> if (!opened.back()) finish()
                 // Back на экране подключения возвращает к адресу, как на webOS

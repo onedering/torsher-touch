@@ -73,6 +73,7 @@ android {
     sourceSets.getByName("debug").apply {
         kotlin.directories.add("src/tvPreview/java")
         res.directories.add("src/tvPreview/res")
+        assets.directories.add("src/tvPreview/assets")
     }
     for (variant in listOf("debug", "tvPreview")) {
         sourceSets.getByName(variant).kotlin.directories.add("src/tvPlayback/java")

@@ -16,11 +16,18 @@ PANEL = "Torsher Touch TV"
 PAGE = f"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body {{ background: #19344a; color: white; text-align: center; font: 28px sans-serif; }}</style>
-<main class="home"><div class="rail"></div></main>
+<div id="app"><main class="home"><h2></h2>
+<nav class="rail rail--open"><div class="rail__items" data-focus-section="rail-home">
+<button class="rail__item rail__item--current" data-focusable>Home</button>
+<button class="rail__item" data-focusable>Movies</button>
+</div></nav></main></div>
 <script>
   torsherBridge.postMessage(JSON.stringify({{type: "ready"}}));
   // Give the native Ready handler time to react before exposing the test label.
-  setTimeout(() => document.querySelector('.rail').textContent = '{SHOWCASE}', 500);
+  setTimeout(() => {{
+    document.querySelector('h2').textContent = '{SHOWCASE}';
+    document.querySelector('button').focus();
+  }}, 500);
 </script>
 """.encode()
 
@@ -31,6 +38,10 @@ class Fixture(BaseHTTPRequestHandler):
             content_type, body = "application/json", b'{"status":"ok"}'
         elif self.path == "/?platform=tv":
             content_type, body = "text/html; charset=utf-8", PAGE
+        elif self.path.startswith("/api/profiles"):
+            content_type, body = "application/json", b'{"selected":true,"currentId":"test","items":[{"id":"test","language":"en-US"}]}'
+        elif self.path.startswith("/api/home"):
+            content_type, body = "application/json", b'{"rows":[{"kind":"continue","title":"home.continue","items":[{"id":"entry","titleId":"resume","title":"My episode"}]}]}'
         else:
             self.send_error(404)
             return
@@ -82,6 +93,11 @@ def exercise(port):
 
     wait_for_view(SHOWCASE, hidden=PANEL)
     capture("tv-startup", landscape=True)
+    shell("input", "keyevent", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_CENTER")
+    wait_for_view("Player", "My episode", hidden=SHOWCASE, focus="Player")
+    capture("tv-resume", landscape=True)
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait_for_view(SHOWCASE, hidden=PANEL)
     shell("input", "keyevent", "KEYCODE_MENU")
     wait_for_view(PANEL, "HyperHDR", focus="What to watch")
     capture("tv-panel", landscape=True)

@@ -1,6 +1,7 @@
 package app.torsher.androidtv
 
 import android.util.Base64
+import android.view.PixelCopy
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.Socket
@@ -22,34 +23,49 @@ import org.robolectric.annotation.Config
 class HyperHdrTest {
     @Test fun timingWindowSeparatesCaptureAndSendFromFrameRate() {
         val stats = HyperHdrStats(true)
-        stats.captureNs = 80_000_000L
         for (i in 0..20) {
             val sent = i * 100_000_000L
-            stats.acknowledged(sent, sent + 4_000_000L)
+            val capture = when {
+                i == 0 -> 300_000_000L
+                i % 2 == 0 -> 40_000_000L
+                else -> 120_000_000L
+            }
+            stats.acknowledged(capture, sent, sent + 4_000_000L)
         }
         assertEquals(HyperHdrStats.Sample(true, 80, 4, 100), HyperHdrStats.last)
     }
 
-    @Test fun stalledSenderSkipsObsoleteFramesAndStopsOnCancellation() = runBlocking {
-        val sent = mutableListOf<Int>()
+    @Test fun stalledSenderKeepsNewestSuccessfulFrameAndStopsOnCancellation() = runBlocking {
+        val sent = mutableListOf<Pair<Int, Long>>()
         val captured = CompletableDeferred<Unit>()
         val received = CompletableDeferred<Unit>()
         var index = 0
         val job = launch {
             streamLatestFrames(capture = {
-                if (++index > 3) {
-                    captured.complete(Unit)
-                    awaitCancellation()
+                when (++index) {
+                    4 -> null
+                    5 -> {
+                        captured.complete(Unit)
+                        awaitCancellation()
+                    }
+                    else -> HyperHdrFrame(byteArrayOf(index.toByte()), index * 1000L)
                 }
-                byteArrayOf(index.toByte())
-            }) { bytes ->
-                sent.add(bytes.single().toInt())
+            }) { frame ->
+                sent.add(frame.rgb.single().toInt() to frame.captureNs)
                 if (sent.size == 1) captured.await() else received.complete(Unit)
             }
         }
         withTimeout(5000) { received.await() }
         job.cancelAndJoin()
-        assertEquals(listOf(1, 3), sent)
+        assertEquals(listOf(1 to 1000L, 3 to 3000L), sent)
+    }
+
+    @Test fun onlyTransientPixelCopyErrorsKeepTheNormalPollingRate() {
+        assertTrue(isTransientVideoSampleError(PixelCopy.ERROR_SOURCE_NO_DATA))
+        assertTrue(isTransientVideoSampleError(PixelCopy.ERROR_TIMEOUT))
+        assertFalse(isTransientVideoSampleError(PixelCopy.ERROR_SOURCE_INVALID))
+        assertFalse(isTransientVideoSampleError(PixelCopy.ERROR_DESTINATION_INVALID))
+        assertFalse(isTransientVideoSampleError(PixelCopy.ERROR_UNKNOWN))
     }
 
     @Test fun onlyAcceptsPrivateIpv4Literals() {

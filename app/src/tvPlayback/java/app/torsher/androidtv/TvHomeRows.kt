@@ -24,20 +24,25 @@ import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
 @Composable
-internal fun TvHomeRows(api: NativeCatalog, mix: HomeMix, open: (String) -> Unit, fallback: () -> Unit) {
-    val round = mix.round("all")
+internal fun TvHomeRows(api: NativeCatalog, mix: HomeMix, open: (String) -> Unit, fallback: () -> Unit, playerOnly: Boolean = false) {
+    val round = if (playerOnly) 0 else mix.round("all")
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
-    var retry by remember(api, mix, round) { mutableIntStateOf(0) }
-    var serverRows by remember(api, mix, round, retry, configuration) { mutableStateOf(emptyList<HomeShelfData>()) }
-    var collections by remember(api, mix, round, retry, configuration) { mutableStateOf(emptyList<HomeShelfData>()) }
-    var notice by remember(api, mix, round, retry, configuration) { mutableIntStateOf(0) }
-    var loading by remember(api, mix, round, retry, configuration) { mutableStateOf(true) }
+    var retry by remember(api, mix, playerOnly, round) { mutableIntStateOf(0) }
+    var serverRows by remember(api, mix, playerOnly, round, retry, configuration) { mutableStateOf(emptyList<HomeShelfData>()) }
+    var collections by remember(api, mix, playerOnly, round, retry, configuration) { mutableStateOf(emptyList<HomeShelfData>()) }
+    var notice by remember(api, mix, playerOnly, round, retry, configuration) { mutableIntStateOf(0) }
+    var loading by remember(api, mix, playerOnly, round, retry, configuration) { mutableStateOf(true) }
 
-    LaunchedEffect(api, mix, round, retry, configuration) {
+    LaunchedEffect(api, mix, playerOnly, round, retry, configuration) {
         try {
             val home = api.home("all", fresh = retry > 0)
-            serverRows = home.payload.homeShelves(resources)
+            val rows = home.payload.homeShelves(resources)
+            if (playerOnly) {
+                serverRows = rows.filter { it.kind == "continue" }
+                return@LaunchedEffect
+            }
+            serverRows = rows
             when (home.payload.valueOfField("catalogError")) {
                 "" -> {
                     val continuing = serverRows.filter { it.kind == "continue" }
@@ -89,6 +94,7 @@ internal fun TvHomeRows(api: NativeCatalog, mix: HomeMix, open: (String) -> Unit
                 val message = when {
                     loading -> R.string.catalog_loading_collections
                     notice != 0 -> notice
+                    playerOnly -> R.string.catalog_resume_empty
                     else -> R.string.catalog_section_empty
                 }
                 Label(stringResource(message), 18, color = Palette.muted)

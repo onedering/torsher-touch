@@ -36,6 +36,23 @@ def capture(name, *, landscape=False):
         raise RuntimeError(f"Unexpected screen orientation for {name}")
 
 
+def wait_for_launcher():
+    # AVD boot completion can precede Pixel Launcher initialization by several
+    # seconds. Require its home screen to be interactive before launching Touch.
+    shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+    deadline = time.monotonic() + 55
+    while time.monotonic() < deadline:
+        if "dumped" not in shell("uiautomator", "dump", "/sdcard/launcher.xml").lower():
+            time.sleep(1)
+            continue
+        tree = ElementTree.fromstring(shell("cat", "/sdcard/launcher.xml"))
+        if any(node.get("package") in ("com.google.android.apps.nexuslauncher", "com.android.launcher3")
+               and node.get("enabled") == "true" for node in tree.iter("node")):
+            return
+        time.sleep(1)
+    raise RuntimeError("Android launcher did not finish starting")
+
+
 def form(*, landscape=False, error=False):
     tree, field, texts = ElementTree.Element("empty"), None, []
     for _ in range(8):
@@ -69,6 +86,7 @@ def check(apk):
     shell("wm", "user-rotation", "lock", "0")
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
+    wait_for_launcher()
     launch()
     form()
     capture("phone")
@@ -85,6 +103,11 @@ def check(apk):
     capture("tablet-landscape", landscape=True)
     shell("wm", "user-rotation", "lock", "0")
     form()
+    # The AVD sometimes restores landscape after the tablet density change.
+    # Reassert the requested rotation, and still check both the form and PNG.
+    if "lock 0" not in shell("wm", "user-rotation"):
+        shell("wm", "user-rotation", "lock", "0")
+        form()
     capture("tablet-portrait")
     shell("wm", "size", "reset")
     shell("wm", "density", "reset")

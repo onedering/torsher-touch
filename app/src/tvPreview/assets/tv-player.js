@@ -21,11 +21,11 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      width: calc(var(--u, 1px) * 112);
-      height: calc(var(--u, 1px) * 112);
+      width: calc(var(--u, 1px) * 144);
+      height: calc(var(--u, 1px) * 144);
       min-width: 48px;
       min-height: 48px;
-      margin: 0 calc(var(--u, 1px) * 24);
+      margin: 0 calc(var(--u, 1px) * 54);
       padding: 0;
       border: 2px solid rgba(255, 255, 255, .9);
       border-radius: 50%;
@@ -42,10 +42,10 @@
       color: var(--color-accent-ink, #17120a);
       box-shadow: 0 0 0 3px rgba(0, 0, 0, .72);
     }
-    .tt-tv-transport svg { width: 52%; height: 52%; }
+    .tt-tv-transport svg { width: 58%; height: 58%; }
     .tt-tv-transport span {
       position: absolute;
-      top: 52%;
+      top: 51%;
       left: 50%;
       transform: translate(-50%, -50%);
       font-family: inherit;
@@ -58,7 +58,7 @@
   const rewind = 227;
   const playPause = 179;
   const forward = 228;
-  const skip = '<path d="M10 10H3V3M3 10a14 14 0 1 1-1 12" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>';
+  const skip = '<path d="M11 9H4V2M4 9a15 15 0 1 1-1 13" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>';
   const pause = '<path d="M8 5h6v24H8zm12 0h6v24h-6z"/>';
   const play = '<path d="M7 3v28l23-14z"/>';
   const icon = path => '<svg aria-hidden="true" viewBox="-1 -1 36 36" fill="currentColor">' + path + '</svg>';

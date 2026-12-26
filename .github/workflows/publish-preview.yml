@@ -69,6 +69,7 @@ jobs:
           python3 tests/layout.py "$TORSHER_CSS"
           python3 tests/player.py "$TORSHER_CSS"
           python3 -B tests/tv_player.py
+          python3 -B tests/tv_rail.py "$TORSHER_CSS"
           python3 tests/recovery.py
           if [[ -f tests/appearance.py ]]; then python3 tests/appearance.py "$TORSHER_CSS"; fi
       - name: Test stable, beta and legacy packaging

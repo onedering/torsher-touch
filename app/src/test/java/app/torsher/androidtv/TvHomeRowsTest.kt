@@ -161,7 +161,7 @@ class TvHomeRowsTest {
             TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
         }
         compose.onNodeWithText("Подборки").assertIsFocused()
-        for (page in listOf(TvLayer.PICKER, TvLayer.SHOWCASE, TvLayer.HUB)) {
+        for (page in listOf(TvLayer.PICKER, TvLayer.PLAYER, TvLayer.SHOWCASE, TvLayer.HUB)) {
             press(Key.DirectionRight)
             assertEquals(0, mix.round("all"))
             press(Key.DirectionCenter)

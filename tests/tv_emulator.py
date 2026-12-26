@@ -53,11 +53,12 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 def focused_labels(nodes):
-    # Compose gives focus to the clickable row. Its visible text may be on a child.
+    # A selected Compose Role.Tab may not expose ACTION_CLICK. Check actual
+    # input focus for tabs and rows. The visible label may be on a child.
     return {
         label
         for row in nodes
-        if row.get("focused") == "true" and row.get("clickable") == "true"
+        if row.get("focused") == "true" and row.get("focusable") == "true"
         for child in row.iter("node")
         for label in (child.get("text"), child.get("content-desc"))
         if label
@@ -96,6 +97,8 @@ def exercise(port):
     shell("input", "keyevent", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_CENTER")
     wait_for_view("Player", "My episode", hidden=SHOWCASE, focus="Player")
     capture("tv-resume", landscape=True)
+    shell("input", "keyevent", "KEYCODE_DPAD_DOWN")
+    wait_for_view("Player", "My episode", hidden=SHOWCASE, focus="My episode")
     shell("input", "keyevent", "KEYCODE_BACK")
     wait_for_view(SHOWCASE, hidden=PANEL)
     shell("input", "keyevent", "KEYCODE_MENU")

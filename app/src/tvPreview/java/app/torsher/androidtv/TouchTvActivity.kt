@@ -13,6 +13,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -114,7 +115,7 @@ class TouchTvActivity : ComponentActivity() {
             val mix = remember { HomeMix(api) }
             val content = navigation.content
             if (content != TvLayer.SHOWCASE) {
-                Column(Modifier.fillMaxSize().background(TvBackdrop)) {
+                Column(Modifier.fillMaxSize().background(TvBackdrop).safeDrawingPadding()) {
                     TvTopTabs(content) { target ->
                         when {
                             target == TvLayer.SHOWCASE -> useServer()

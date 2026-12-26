@@ -120,6 +120,80 @@ class HyperHdrTest {
         fun messages() = lines().map { JSONObject(it) }
     }
 
+    @Test fun videoClockSkipsDuplicatesAndAllowsRetryAfterFailedCopy() {
+        val gate = VideoSampleGate()
+        val frame = NativeFrame(14, null, 12_500_001L)
+        assertNull(gate.next(null, 0L))
+        assertEquals(13L, gate.next(frame, 0L))
+        assertNull(gate.next(frame, 20_000_000L))
+        gate.retry()
+        assertEquals(0L, gate.next(frame, 20_000_000L))
+        assertEquals(0L, gate.next(frame.copy(), 20_000_000L))
+        assertEquals(0L, gate.next(frame.copy(releaseNs = Long.MAX_VALUE), 0L))
+    }
+
+    @Test fun oldFastPreferenceDoesNotForceTextureBeforeHdrTracksAreKnown() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("hyperhdr", 0)
+        prefs.edit().putString("host", "192.168.1.1").putBoolean("enabled", true)
+            .putBoolean("fastCapture", true).apply()
+        val migrated = HyperHdrSettings.load(context)
+        assertEquals(HyperHdrSettings(true, "192.168.1.1", false, true), migrated)
+        val manual = migrated.copy(fastCapture = true, preferFlat = false)
+        manual.save(context)
+        assertEquals(manual, HyperHdrSettings.load(context))
+    }
+
+    @Test fun flatConnectionFailureFallsBackOnceAndKeepsJsonCleanup() = runBlocking {
+        var attempts = 0
+        val transport = LightingTransport("192.168.1.1", true) { attempts++; throw IOException("offline") }
+        repeat(2) {
+            val peer = Peer(sys, server, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
+            val json = HyperHdrConnection(peer)
+            json.handshake()
+            transport.stream(json) { flat, send ->
+                assertFalse(flat)
+                send(HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0))
+            }
+            json.clear()
+            assertEquals(listOf("sysinfo", "serverinfo", "image", "clear"),
+                peer.messages().map { it.getString("command") })
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test fun flatSessionUsesOnlyBinaryFramesAndClosesItsOwnSocket() = runBlocking {
+        // Reply { registered: 150 } twice, then the empty Clear acknowledgement.
+        val ok = byteArrayOf(0,0,0,24, 16,0,0,0, 0,0,10,0,8,0,0,0,0,0,4,0, 10,0,0,0, -106,0,0,0)
+        val clear = byteArrayOf(0,0,0,12, 8,0,0,0,4,0,4,0,4,0,0,0)
+        val binary = object : Socket() {
+            val sent = ByteArrayOutputStream()
+            override fun connect(endpoint: java.net.SocketAddress, timeout: Int) {
+                assertEquals(19400, (endpoint as java.net.InetSocketAddress).port)
+            }
+            override fun setSoTimeout(timeout: Int) = Unit
+            override fun setTcpNoDelay(on: Boolean) = Unit
+            override fun getInputStream() = (ok + ok + clear).inputStream()
+            override fun getOutputStream() = sent
+        }
+        val peer = Peer(sys, server)
+        val json = HyperHdrConnection(peer)
+        json.handshake()
+        LightingTransport("192.168.1.1", true) { binary }.stream(json) { flat, send ->
+            assertTrue(flat)
+            send(HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0))
+        }
+        json.clear()
+        assertTrue(binary.isClosed)
+        assertTrue(binary.sent.size() in 3889..4200)
+        assertEquals(listOf("sysinfo", "serverinfo"), peer.messages().map { it.getString("command") })
+    }
+
+    @Test fun jsonOnlySkipsTheSecondPort() = runBlocking {
+        val transport = LightingTransport("192.168.1.1", false) { error("Unexpected connection") }
+        transport.stream(HyperHdrConnection(Peer())) { flat, _ -> assertFalse(flat) }
+    }
+
     @Test fun readOnlyCheckDoesNotTouchTheLedStrip() {
         val peer = Peer(sys, server)
         HyperHdrConnection(peer).apply { handshake(); clear() }

@@ -2,8 +2,9 @@
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">启用后，Touch TV 会在播放期间将播放器中的缩小视频帧发送到这台 HyperHDR 设备。视频帧在本地网络中以未加密方式传输，仅留在本地网络中。这台电视上的所有已保存账号共用此设置。</string>
   <string name="tv_hyperhdr_enable">播放时发送视频帧</string>
-  <string name="tv_hyperhdr_fast_capture">快速采集 (TextureView)</string>
-  <string name="tv_hyperhdr_fast_capture_notice">高于全高清、HDR 和杜比视界的视频使用标准采集。采集过慢时，当前视频会自动切回标准模式。重新打开视频时设置生效。</string>
+  <string name="tv_hyperhdr_flat">优先使用 FlatBuffers (TCP 19400)</string>
+  <string name="tv_hyperhdr_fast_capture">对全高清及以下 SDR 使用 TextureView</string>
+  <string name="tv_hyperhdr_fast_capture_notice">4K 和 HDR 使用 PixelCopy 并直接输出视频。出现丢帧时，灯光会减速或短暂停止。如果 FlatBuffers 不可用，则使用 JSON。重新打开视频时设置生效。</string>
   <string name="tv_hyperhdr_stats">上次测量 (%1$s) · 采集 %2$d 毫秒 · 发送 %3$d 毫秒 · %4$.1f 帧/秒</string>
   <string name="tv_hyperhdr_on">开</string>
   <string name="tv_hyperhdr_off">关</string>

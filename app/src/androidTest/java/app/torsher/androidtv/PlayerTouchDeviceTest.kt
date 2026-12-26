@@ -68,7 +68,27 @@ class PlayerTouchDeviceTest {
                     assertTrue(video.isShown)
                 }
                 framesAfter(before.positionMs + 500, before.renderedFrames + 2)
-                scenario.onActivity { assertTrue(video.holder.surface.isValid) }
+                lateinit var clock: () -> NativeFrame?
+                scenario.onActivity {
+                    assertTrue(video.holder.surface.isValid)
+                    clock = player.frameClock()
+                }
+                val sample = createBitmap(HDR_WIDTH, HDR_HEIGHT)
+                val gate = VideoSampleGate()
+                runBlocking {
+                    withTimeout(5_000) {
+                        var copies = 0
+                        while (copies < 3) {
+                            val wait = gate.next(clock(), System.nanoTime())
+                            if (wait != null) {
+                                delay(wait)
+                                if (copyVideoSample(video, sample)) copies++
+                            }
+                            delay(100)
+                        }
+                    }
+                }
+                framesAfter(before.positionMs + 700, before.renderedFrames + 4)
             } finally {
                 scenario.onActivity { player.release() }
             }

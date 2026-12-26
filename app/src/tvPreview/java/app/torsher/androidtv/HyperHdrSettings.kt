@@ -94,6 +94,7 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
     val valid = remember(host) { isHyperHdrHost(host) }
     var enabled by remember { mutableStateOf(initial.enabled) }
     var fastCapture by remember { mutableStateOf(initial.fastCapture) }
+    var preferFlat by remember { mutableStateOf(initial.preferFlat) }
     var status by remember(host) { mutableStateOf<Int?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
@@ -123,13 +124,15 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
             HyperHdrToggle(stringResource(R.string.tv_hyperhdr_enable), enabled, Modifier.focusRequester(first)) {
                 enabled = it
             }
+            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_flat), preferFlat) { preferFlat = it }
             HyperHdrToggle(stringResource(R.string.tv_hyperhdr_fast_capture), fastCapture) { fastCapture = it }
             Label(stringResource(R.string.tv_hyperhdr_fast_capture_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
             if (stats != null) {
                 Label(
                     stringResource(
                         R.string.tv_hyperhdr_stats,
-                        if (stats.fastCapture) "TextureView" else "SurfaceView",
+                        (if (stats.fastCapture) "TextureView" else "PixelCopy") +
+                            (if (stats.flat) " · FlatBuffers" else " · JSON"),
                         stats.captureMs,
                         stats.sendMs,
                         stats.fpsTenths / 10.0,
@@ -187,7 +190,7 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
                 }
                 TvAction(stringResource(R.string.tv_hyperhdr_save), Modifier.weight(1f)) {
                     if (enabled && !valid) status = R.string.tv_hyperhdr_invalid
-                    else save(HyperHdrSettings(enabled, if (valid) host else "", fastCapture))
+                    else save(HyperHdrSettings(enabled, if (valid) host else "", fastCapture, preferFlat))
                 }
                 TvAction(stringResource(R.string.tv_hyperhdr_cancel), Modifier.weight(1f), cancel)
             }

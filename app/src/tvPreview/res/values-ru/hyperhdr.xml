@@ -2,8 +2,9 @@
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">Если включить отправку, Touch TV будет передавать уменьшенные кадры из своего плеера на это устройство HyperHDR во время просмотра. Кадры передаются без шифрования и остаются в локальной сети. Настройка общая для всех сохранённых аккаунтов на этом телевизоре.</string>
   <string name="tv_hyperhdr_enable">Отправлять кадры во время просмотра</string>
-  <string name="tv_hyperhdr_fast_capture">Быстрый захват (TextureView)</string>
-  <string name="tv_hyperhdr_fast_capture_notice">Для видео выше Full HD, HDR и Dolby Vision плеер выбирает обычный захват. При медленном захвате переключается обратно до конца просмотра. Изменения вступят в силу при следующем запуске видео.</string>
+  <string name="tv_hyperhdr_flat">Предпочитать FlatBuffers (TCP 19400)</string>
+  <string name="tv_hyperhdr_fast_capture">TextureView для SDR до Full HD</string>
+  <string name="tv_hyperhdr_fast_capture_notice">Для 4K и HDR используется PixelCopy с прямым выводом видео. При пропуске кадров подсветка замедлится или ненадолго остановится. Если FlatBuffers недоступен, включится JSON. Изменения действуют со следующего запуска видео.</string>
   <string name="tv_hyperhdr_stats">Последний замер (%1$s) · Захват %2$d мс · Отправка %3$d мс · %4$.1f кадр/с</string>
   <string name="tv_hyperhdr_on">Вкл.</string>
   <string name="tv_hyperhdr_off">Выкл.</string>

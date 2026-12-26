@@ -54,6 +54,9 @@ internal class NativePlayer(
     private var metrics: PlaybackMetrics? = null
     internal val firstFrameMs: Long? get() = metrics?.firstFrameMs
 
+    // A snapshot of this load's atomic clock. Reading it never calls the player from an IO thread.
+    internal fun frameClock(): () -> NativeFrame? = media.frame::get
+
     // Sample on demand on Media3's application thread, never once per frame.
     internal fun videoProgress(): VideoProgress? {
         val exo = player ?: return null
@@ -151,8 +154,8 @@ internal class NativePlayer(
         val output = textureProvider()
         texture = output
         if (output != null) exo.setVideoTextureView(output) else exo.setVideoSurfaceView(surface)
-        exo.setVideoFrameMetadataListener { timestampUs, _, _, _ ->
-            current.frame.set(NativeFrame(timestampUs / 1000, clock?.offsetSeconds()))
+        exo.setVideoFrameMetadataListener { timestampUs, releaseNs, _, _ ->
+            current.frame.set(NativeFrame(timestampUs / 1000, clock?.offsetSeconds(), releaseNs))
         }
         metrics?.let(exo::addListener)
         exo.addListener(listener)
@@ -453,7 +456,7 @@ private class MediaLoad(val clock: NativeHlsClock?) {
     val frame = AtomicReference<NativeFrame?>()
 }
 
-internal data class NativeFrame(val positionMs: Long, val tsOffset: Double?)
+internal data class NativeFrame(val positionMs: Long, val tsOffset: Double?, val releaseNs: Long = 0)
 
 internal class PendingSeek(
     val id: Int?,

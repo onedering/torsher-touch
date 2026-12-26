@@ -69,7 +69,7 @@ class TouchTvActivity : ComponentActivity() {
         // Видео рисуется под витриной: поверхность — нижний слой окна
         val surface = VideoSurface(this).apply { visibility = View.GONE }
         val texture = LightingTexture(surface)
-        lighting = HyperHdrSync(surface, lifecycleScope, texture.view) { player.useDirectSurface() }
+        lighting = HyperHdrSync(surface, lifecycleScope, texture.view, { player })
         player = NativePlayer(
             this,
             surface,

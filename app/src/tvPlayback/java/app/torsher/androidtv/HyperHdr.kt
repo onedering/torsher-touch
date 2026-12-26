@@ -14,11 +14,17 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 
-internal data class HyperHdrSettings(val enabled: Boolean, val host: String, val fastCapture: Boolean = false) {
+internal data class HyperHdrSettings(
+    val enabled: Boolean,
+    val host: String,
+    val fastCapture: Boolean = false,
+    val preferFlat: Boolean = true,
+) {
     fun save(context: Context) {
         context.getSharedPreferences("hyperhdr", Context.MODE_PRIVATE).edit {
             putString("host", host)
-            putBoolean("fastCapture", fastCapture)
+            putBoolean("sdrTexture", fastCapture)
+            putBoolean("preferFlat", preferFlat)
             putBoolean("enabled", enabled && isHyperHdrHost(host))
         }
     }
@@ -28,7 +34,8 @@ internal data class HyperHdrSettings(val enabled: Boolean, val host: String, val
             val prefs = context.getSharedPreferences("hyperhdr", Context.MODE_PRIVATE)
             val host = prefs.getString("host", "").orEmpty()
             return HyperHdrSettings(prefs.getBoolean("enabled", false) && isHyperHdrHost(host), host,
-                prefs.getBoolean("fastCapture", false))
+                // Retire the pre-adaptive fast path on upgrade. SDR remains opt-in.
+                prefs.getBoolean("sdrTexture", false), prefs.getBoolean("preferFlat", true))
         }
     }
 }
@@ -48,10 +55,11 @@ internal fun isHyperHdrHost(host: String): Boolean {
 
 internal const val HDR_WIDTH = 48
 internal const val HDR_HEIGHT = 27
-private const val PRIORITY = 150
+internal const val PRIORITY = 150
 // Real TV decoders can leave gaps of up to 3.8 s. Pause still clears immediately.
-private const val FRAME_LEASE_MS = 4500
+internal const val FRAME_LEASE_MS = 4500
 private const val TIMEOUT_MS = 1500
+private const val HANDSHAKE_TIMEOUT_MS = 3500
 
 internal fun packRgb(pixels: IntArray, rgb: ByteArray) {
     require(rgb.size == pixels.size * 3)
@@ -70,10 +78,10 @@ internal class HyperHdrConnection(socket: Socket) {
     private var transaction = 0
     private var sent = false
 
-    private fun request(command: String, data: JSONObject = JSONObject()): JSONObject {
+    private fun request(command: String, data: JSONObject = JSONObject(), timeout: Int = TIMEOUT_MS): JSONObject {
         data.put("command", command).put("tan", ++transaction)
         output.write((data.toString() + "\n").toByteArray())
-        val limit = System.nanoTime() + TIMEOUT_MS * 1_000_000L
+        val limit = System.nanoTime() + timeout * 1_000_000L
         val bytes = java.io.ByteArrayOutputStream()
         while (true) {
             if (bytes.size() >= 256 * 1024 || (bytes.size() % 1024 == 0 && System.nanoTime() > limit)) {
@@ -92,9 +100,9 @@ internal class HyperHdrConnection(socket: Socket) {
     }
 
     fun handshake() {
-        val system = request("sysinfo").optJSONObject("info")?.optJSONObject("hyperhdr")
+        val system = request("sysinfo", timeout = HANDSHAKE_TIMEOUT_MS).optJSONObject("info")?.optJSONObject("hyperhdr")
         if (system?.optString("version").isNullOrBlank()) throw IOException("Missing HyperHDR version")
-        val sources = request("serverinfo").getJSONObject("info").getJSONArray("priorities")
+        val sources = request("serverinfo", timeout = HANDSHAKE_TIMEOUT_MS).getJSONObject("info").getJSONArray("priorities")
         for (i in 0 until sources.length()) {
             val source = sources.getJSONObject(i)
             if (source.optInt("priority") == PRIORITY && source.optBoolean("active")) {
@@ -126,11 +134,12 @@ internal suspend fun withHyperHdr(host: String, send: suspend (HyperHdrConnectio
     return withContext(Dispatchers.IO) {
         try {
             Socket().use { socket ->
-                socket.soTimeout = TIMEOUT_MS
+                socket.soTimeout = HANDSHAKE_TIMEOUT_MS
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(host, 19444), TIMEOUT_MS)
                 val receiver = HyperHdrConnection(socket)
                 receiver.handshake()
+                socket.soTimeout = TIMEOUT_MS
                 currentCoroutineContext().ensureActive()
                 try {
                     send(receiver)
@@ -146,5 +155,43 @@ internal suspend fun withHyperHdr(host: String, send: suspend (HyperHdrConnectio
         } catch (_: SecurityException) {
             false
         }
+    }
+}
+
+/** Always validate the JSON endpoint and priority first. Never send a frame twice. */
+internal class LightingTransport(
+    private val host: String,
+    private var preferFlat: Boolean,
+    private val open: () -> Socket = { Socket() },
+) {
+    suspend fun stream(json: HyperHdrConnection, run: suspend (Boolean, (HyperHdrFrame) -> Unit) -> Unit) {
+        if (preferFlat && isHyperHdrHost(host)) {
+            var registered = false
+            try {
+                open().use { socket ->
+                    socket.soTimeout = TIMEOUT_MS
+                    socket.tcpNoDelay = true
+                    socket.connect(InetSocketAddress(host, HYPERHDR_FLAT_PORT), TIMEOUT_MS)
+                    val flat = HyperHdrFlat(socket.getInputStream(), socket.getOutputStream(), TIMEOUT_MS)
+                    currentCoroutineContext().ensureActive()
+                    flat.register()
+                    registered = true
+                    try {
+                        currentCoroutineContext().ensureActive()
+                        run(true, flat::image)
+                    } finally {
+                        flat.clear()
+                    }
+                }
+                return
+            } catch (failure: IOException) {
+                currentCoroutineContext().ensureActive()
+                preferFlat = false
+                // After a streaming error recheck ownership on a fresh JSON connection.
+                if (registered) throw failure
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        run(false) { frame -> json.image(frame.rgb) }
     }
 }

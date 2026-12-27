@@ -26,11 +26,102 @@
     return !!player?.querySelector('.osd button.timeline') && !blocked() && !onControl(target)
       && !target.closest('.osd__buttons,.timeline,.tt-transport');
   };
+  // HLS can expose only a segment's duration. The OSD clock describes the entire title.
+  function timelineDuration(player) {
+    const clock = selector => {
+      const match = player.querySelector(selector)?.textContent.match(/\d+(?::\d{2}){1,2}/);
+      return match ? match[0].split(':').reduce((n,v) => n*60 + Number(v),0) : NaN;
+    };
+    const total = clock('.osd__time') + clock('.osd__remaining');
+    const duration = player.querySelector('.player__video')?.duration;
+    if (total > 0 && !(Math.abs(total-duration) < 2)) return total;
+    return Number.isFinite(duration) && duration > 0 ? duration : 0;
+  }
+  function timeLabel(duration, fraction) {
+    if (!duration) return Math.round(100*fraction)+'%';
+    const seconds = Math.floor(duration*fraction), minutes = Math.floor(seconds/60);
+    const two = n => String(n).padStart(2,'0');
+    return (minutes >= 60 ? Math.floor(minutes/60)+':'+two(minutes%60) : minutes)+':'+two(seconds%60);
+  }
+
+  // Preview locally. A single coordinate click lets PlayerTimeline perform the real seek,
+  // including room permissions, source timestamps, and resume checkpoints.
+  function bindTimeline(player, clearTap, keepVisible) {
+    let drag = null, suppressClick = false, commit = null;
+    const valid = bar => bar.isConnected && !bar.disabled && bar.getAttribute('aria-disabled') !== 'true' && !blocked() && !document.hidden &&
+      bar.closest('.osd--visible') && !bar.closest('.timeline--locked,.tt-pip') &&
+      player.querySelector('button.timeline') === bar;
+    function preview(x) {
+      const {bar, bounds, duration} = drag;
+      const fraction = Math.max(0,Math.min(1,(x-bounds.left)/bounds.width));
+      bar.style.setProperty('--tt-position',fraction*100+'%');
+      bar.style.setProperty('--tt-progress',fraction);
+      bar.dataset.ttSeek = timeLabel(duration,fraction);
+    }
+    function finish(event) {
+      if (!drag || (event?.pointerId != null && event.pointerId !== drag.id)) return;
+      const {bar, id, bounds, timer} = drag;
+      drag = null;
+      clearInterval(timer);
+      window.removeEventListener('blur',cancel);
+      window.removeEventListener('resize',cancel);
+      document.removeEventListener('visibilitychange',cancel);
+      if (bar.hasPointerCapture(id)) bar.releasePointerCapture(id);
+      delete bar.dataset.ttSeek;
+      bar.style.removeProperty('--tt-position');
+      bar.style.removeProperty('--tt-progress');
+      if (event?.type !== 'pointerup' || !valid(bar)) return;
+      commit = new MouseEvent('click', {
+        bubbles:true, cancelable:true, detail:1, view:window,
+        clientX:Math.max(bounds.left, Math.min(bounds.right,event.clientX)),
+        clientY:bounds.top+bounds.height/2,
+      });
+      bar.dispatchEvent(commit);
+      commit = null;
+    }
+    const cancel = () => finish();
+    player.addEventListener('pointerdown', event => {
+      if (drag) { cancel(); return; }
+      suppressClick = false;
+      const bar = event.target.closest('button.timeline');
+      if (!bar || event.button !== 0 || !event.isPrimary || !valid(bar)) return;
+      const bounds = bar.getBoundingClientRect();
+      if (!bounds.width) return;
+      clearTap();
+      if (event.isTrusted) {
+        try { bar.setPointerCapture(event.pointerId); }
+        catch { return; } // The platform has already cancelled this pointer.
+      }
+      event.preventDefault();
+      suppressClick = true;
+      const timer = setInterval(() => valid(bar) ? keepVisible() : cancel(), 1000);
+      drag = {bar,id:event.pointerId,bounds,duration:timelineDuration(player),timer};
+      window.addEventListener('blur',cancel);
+      window.addEventListener('resize',cancel);
+      document.addEventListener('visibilitychange',cancel);
+      keepVisible();
+      preview(event.clientX);
+    },true);
+    player.addEventListener('pointermove',event => {
+      if (drag && drag.id === event.pointerId) preview(event.clientX);
+    },true);
+    for (const type of ['pointerup','pointercancel','lostpointercapture'])
+      player.addEventListener(type,finish,true);
+    // WebView can also generate a compatibility click after pointerup.
+    player.addEventListener('click',event => {
+      if (event === commit || !suppressClick || !event.detail || !event.target.closest('button.timeline')) return;
+      suppressClick = false;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    },true);
+  }
   function bindGestures(player) {
     if (players.has(player)) return;
     players.add(player);
     let tap = null, pointer = 0;
     const clear = () => { if (tap) clearTimeout(tap.timer); tap = null; };
+    const keepVisible = () => player.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,screenX:++pointer}));
+    bindTimeline(player, clear, keepVisible);
     // The WebView synthesizes a mouse move before a touch click. Let only the
     // completed tap reveal controls. Preserve pointer navigation with a mouse.
     player.addEventListener('mousemove', event => {
@@ -66,7 +157,7 @@
         if (!active() || visible !== osd.classList.contains('osd--visible')) return;
         // Torsher binds Back to hide only while the live OSD is visible.
         if (visible) mediaKey(461);
-        else player.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,screenX:++pointer}));
+        else keepVisible();
       };
       if (side && tap?.side === side && tap.osd === osd &&
           Math.hypot(event.clientX-tap.x,event.clientY-tap.y) < 96) {

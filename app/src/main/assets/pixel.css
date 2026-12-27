@@ -301,6 +301,18 @@ html.native-video, html.native-video body { background: transparent }
 #app .player .osd__bottom { left:14px; right:14px; bottom:14px }
 #app .player .osd__times { font-size:13px; line-height:16px; margin:0 0 10px; flex-wrap:wrap; gap:5px }
 #app .player .timeline { height:44px; width:100% }
+#app .player button.timeline { touch-action:none; user-select:none; -webkit-tap-highlight-color:transparent }
+#app .player button.timeline[data-tt-seek] { overflow:visible; cursor:grabbing }
+#app .player .timeline[data-tt-seek] .timeline__marker { transform:translateX(var(--tt-position)) !important }
+#app .player .timeline[data-tt-seek] .timeline__fill--played { transform:scaleX(var(--tt-progress)) !important }
+#app .player .timeline[data-tt-seek] .timeline__thumb { transform:scale(1.35) }
+#app .player .timeline[data-tt-seek] .timeline__bubble { display:none }
+#app .player .timeline[data-tt-seek]::after {
+  content:attr(data-tt-seek); position:absolute; z-index:2; pointer-events:none; bottom:100%;
+  left:clamp(46px,var(--tt-position),100% - 46px); transform:translateX(-50%);
+  color:white; background:#14161bf5; border-radius:14px; padding:5px 12px;
+  font:600 14px/18px system-ui,sans-serif; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
 #app .player .timeline__track { height:5px; margin-top:-2.5px; border-radius:3px }
 #app .player .timeline:focus .timeline__track { transform:none }
 #app .player .timeline__thumb {

@@ -154,6 +154,62 @@ try {
  }
  check(seeks.length===3&&seeks[0]<.01&&seeks[1]>.99&&Math.abs(seeks[2]-.5)<.01,'seeks '+seeks);
  check(keys.length===0&&!pauses,'timeline tap');
+ // A drag previews locally, even as the video's reactive position changes.
+ const pointer=(type,f,id=1)=>timeline.dispatchEvent(new PointerEvent(type,{
+   bubbles:true,cancelable:true,pointerType:'touch',pointerId:id,isPrimary:id===1,
+   clientX:bar.left+bar.width*f,clientY:bar.top+bar.height/2
+ }));
+ const video=player.querySelector('video');
+ Object.defineProperty(video,'duration',{value:120,configurable:true});
+ const last=()=>seeks[seeks.length-1];
+ const reset=()=>check(!timeline.hasAttribute('data-tt-seek')&&!timeline.style.getPropertyValue('--tt-position'),'stale preview');
+ seeks.length=0;
+ check(getComputedStyle(timeline).touchAction==='none','touch scroll intercepts seek');
+ pointer('pointerdown',.2);
+ pointer('pointermove',.75);
+ marker.style.transform='translateX(10%)';
+ played.style.transform='scaleX(.1)';
+ aligned(.75);
+ check(timeline.dataset.ttSeek==='41:35','HLS clock '+timeline.dataset.ttSeek);
+ check(!seeks.length,'seek while dragging');
+ pointer('pointerup',.75);
+ clickAt(bar.left+.75*bar.width,bar.top+bar.height/2);
+ check(seeks.length===1&&Math.abs(last()-.75)<.01,'duplicate or missing drag '+seeks);
+ reset();
+ aligned(.1);
+ for(const [from,to] of [[.76,-.3],[.21,1.3],[.31,.31]]){
+   pointer('pointerdown',from);
+   pointer('pointermove',to);
+   const edge=Math.max(0,Math.min(1,to));
+   aligned(edge);
+   const bubble=getComputedStyle(timeline,'::after'),left=parseFloat(bubble.left);
+   check(left>=45&&left<=bar.width-45,'bubble outside timeline '+left);
+   pointer('pointerup',to);
+   check(Math.abs(last()-edge)<.01,'clamped release '+last());
+   reset();
+ }
+ check(seeks.length===4,'drag count '+seeks);
+ for(const cancel of [()=>pointer('pointercancel',.5),()=>pointer('lostpointercapture',.5),
+     ()=>window.dispatchEvent(new Event('resize')),()=>window.dispatchEvent(new Event('blur')),
+     ()=>pointer('pointerdown',.2,2),()=>show(false)]){
+   pointer('pointerdown',.1);
+   pointer('pointermove',.5);
+   cancel();
+   pointer('pointerup',.5);
+   reset();
+   show(true);
+ }
+ check(seeks.length===4&&!keys.length&&!pauses,'cancel moved playback '+seeks);
+ timeline.disabled=true;
+ pointer('pointerdown',.3);
+ pointer('pointerup',.4);
+ reset();
+ timeline.disabled=false;
+ check(seeks.length===4,'locked timeline');
+ player.querySelector('.osd__remaining').textContent='';
+ pointer('pointerdown',.5);
+ check(timeline.dataset.ttSeek==='1:00','native duration fallback '+timeline.dataset.ttSeek);
+ pointer('pointercancel',.5);
  const panel=document.createElement('div');
  panel.className='panel';
  panel.innerHTML='<div class="panel__scrim"></div><aside class="panel__body"><h2 class="panel__title">Настройки</h2><p class="panel__caption"></p><div class="panel__content"><div>'+

@@ -214,6 +214,7 @@ class PlayerTouchDeviceTest {
             <style>
               body { margin: 0 }
               .player, .osd { position: absolute; inset: 0 }
+              .player { overflow: hidden }
               .player__video { width: 100%; height: 100% }
               .osd__bottom { position: absolute }
               .timeline { position: relative; display: block; padding: 0; border: 0 }
@@ -237,7 +238,12 @@ class PlayerTouchDeviceTest {
             <script>
               const player = document.querySelector('.player');
               const timeline = player.querySelector('button.timeline');
-              const result = {clicks: [], pauses: 0};
+              const result = {clicks: [], pauses: 0, events: []};
+              for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+                document.addEventListener(type, event => {
+                  result.events.push([type,event.target.className,event.clientX,event.clientY]);
+                }, true);
+              }
               const video = player.querySelector('video');
               Object.defineProperties(video, {duration: {value: 120}, paused: {value: false}});
 
@@ -267,9 +273,13 @@ class PlayerTouchDeviceTest {
             val bounds = evaluate("""
                 (() => {
                   const {left, top, width, height} = timeline.getBoundingClientRect();
-                  return {left, width, y: top + height / 2, viewport: innerWidth};
+                  // A translated full-width marker can enlarge innerWidth beyond the visible WebView.
+                  const y = top + height / 2;
+                  return {left, width, y, viewport: visualViewport.width,
+                    reachable: timeline.contains(document.elementFromPoint(left + width / 4, y))};
                 })()
             """.trimIndent())
+            assertTrue(bounds.toString(), bounds.getBoolean("reachable"))
             val origin = IntArray(2)
             var scale = 0f
             scenario.onActivity {

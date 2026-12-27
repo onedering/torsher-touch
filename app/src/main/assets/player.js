@@ -47,7 +47,7 @@
   // Preview locally. A single coordinate click lets PlayerTimeline perform the real seek,
   // including room permissions, source timestamps, and resume checkpoints.
   function bindTimeline(player, clearTap, keepVisible) {
-    let drag = null, suppressClick = false, commit = null;
+    let drag = null, suppressUntil = 0, commit = null;
     const valid = bar => bar.isConnected && !bar.disabled && bar.getAttribute('aria-disabled') !== 'true' && !blocked() && !document.hidden &&
       bar.closest('.osd--visible') && !bar.closest('.timeline--locked,.tt-pip') &&
       player.querySelector('button.timeline') === bar;
@@ -62,6 +62,7 @@
       if (!drag || (event?.pointerId != null && event.pointerId !== drag.id)) return;
       const {bar, id, bounds, timer} = drag;
       drag = null;
+      suppressUntil = performance.now() + 600;
       clearInterval(timer);
       window.removeEventListener('blur',cancel);
       window.removeEventListener('resize',cancel);
@@ -82,7 +83,7 @@
     const cancel = () => finish();
     player.addEventListener('pointerdown', event => {
       if (drag) { cancel(); return; }
-      suppressClick = false;
+      suppressUntil = 0;
       const bar = event.target.closest('button.timeline');
       if (!bar || event.button !== 0 || !event.isPrimary || !valid(bar)) return;
       const bounds = bar.getBoundingClientRect();
@@ -93,7 +94,6 @@
         catch { return; } // The platform has already cancelled this pointer.
       }
       event.preventDefault();
-      suppressClick = true;
       const timer = setInterval(() => valid(bar) ? keepVisible() : cancel(), 1000);
       drag = {bar,id:event.pointerId,bounds,duration:timelineDuration(player),timer};
       window.addEventListener('blur',cancel);
@@ -107,10 +107,12 @@
     },true);
     for (const type of ['pointerup','pointercancel','lostpointercapture'])
       player.addEventListener(type,finish,true);
-    // WebView can also generate a compatibility click after pointerup.
+    // Android WebView may send a second click with detail=0 at the tap coordinates.
+    // Keyboard activation also has detail=0, but no pointer coordinates.
     player.addEventListener('click',event => {
-      if (event === commit || !suppressClick || !event.detail || !event.target.closest('button.timeline')) return;
-      suppressClick = false;
+      if (event === commit || performance.now() >= suppressUntil || !event.target.closest('button.timeline')) return;
+      if (!event.detail && !event.clientX && !event.clientY) return;
+      suppressUntil = 0;
       event.stopImmediatePropagation();
       event.preventDefault();
     },true);

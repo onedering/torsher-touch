@@ -188,7 +188,15 @@ try {
    check(Math.abs(last()-edge)<.01,'clamped release '+last());
    reset();
  }
- check(seeks.length===4,'drag count '+seeks);
+ // The Android 15 WebView can report a compatibility click as detail=0, just like OK.
+ timeline.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:0,
+   clientX:bar.left+.31*bar.width,clientY:bar.top+bar.height/2}));
+ check(seeks.length===4&&!pauses,'compatibility click after touch '+seeks);
+ pointer('pointerdown',.3);
+ pointer('pointercancel',.3);
+ timeline.click();
+ check(pauses===1 && seeks.length===4,'keyboard activation lost');
+ pauses=0;
  for(const cancel of [()=>pointer('pointercancel',.5),()=>pointer('lostpointercapture',.5),
      ()=>window.dispatchEvent(new Event('resize')),()=>window.dispatchEvent(new Event('blur')),
      ()=>pointer('pointerdown',.2,2),()=>show(false)]){

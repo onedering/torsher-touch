@@ -76,12 +76,12 @@ class VrPanelTest {
         compose.setContent {
             VrCinemaControls(
                 immersive = immersive.value,
-                scalePercent = scale.value,
-                canShrink = scale.value > 100,
+                scalePercent = scale.intValue,
+                canShrink = scale.intValue > 100,
                 canEnlarge = true,
                 onEnter = { immersive.value = true },
-                onShrink = { scale.value -= 10 },
-                onEnlarge = { scale.value += 10 },
+                onShrink = { scale.intValue -= 10 },
+                onEnlarge = { scale.intValue += 10 },
                 onRecenter = { centers++ },
                 onBrowse = { browses++ },
                 onExit = { immersive.value = false },

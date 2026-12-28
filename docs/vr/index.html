@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Touch VR · Интерактивный макет</title>
+<style>
+@font-face{font-family:Onest;src:url(../../app/src/main/res/font/onest.ttf)}
+*{box-sizing:border-box} :root{color-scheme:dark;--a:#ffcb54;--edge:1px solid #ffffff24}
+body{margin:0;color:#fafafa;background:#06080e;font:500 clamp(13px,1.08vw,18px) Onest,sans-serif;overflow:hidden}
+body:before,.floor,.glow{content:"";position:fixed;inset:0;pointer-events:none}
+body:before{background:radial-gradient(ellipse at 68% 64%,#583121aa,transparent 58%),radial-gradient(ellipse at 18% 66%,#28324f99,transparent 55%),linear-gradient(#050810,#171824 65%,#0d1018 66%,#030408)}
+.floor{top:66%;background:repeating-radial-gradient(ellipse at 50% -170%,transparent 0 7%,#7788b619 7.3%,transparent 7.6% 14%);mask-image:linear-gradient(transparent,black)}
+.glow{inset:12% 9% 13%;filter:blur(75px);opacity:.28;transition:opacity .4s}
+body.dark:before,body.dark .floor,body.dark .glow{opacity:0}
+svg{width:1.42em;height:1.42em;flex:none;vertical-align:middle}
+button,input{font:inherit;color:inherit}button{border:none;background:none;display:inline-flex;gap:.65em;align-items:center;justify-content:center;cursor:pointer;min-height:3em;border-radius:20em;padding:.6em 1.2em;transition:background .16s,box-shadow .16s,transform .2s}
+button:hover,button:focus-visible{outline:none;background-color:#ffffff20;box-shadow:0 0 0 2px var(--a);transform:scale(1.025)}
+button:active{transform:scale(.97)}.round{height:3.1em;width:3.1em;min-height:0;padding:0;flex:none}
+.primary,.on,.primary:hover{color:#191304;background:var(--a);font-weight:730}.soft{background:#ffffff19;backdrop-filter:blur(12px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,4.9vw,85px);letter-spacing:-.06em;line-height:1.01}
+h2{font-size:1.55em;letter-spacing:-.035em}p{line-height:1.55;color:#d4d5dd}
+.row,header,nav,.tools{display:flex;align-items:center;gap:.8em}.spread{justify-content:space-between}
+.small,small{font-size:.87em;color:#b5b7c4}.gold{color:var(--a)}
+#app{height:100dvh;display:grid;place-items:center;position:relative}
+.frame{width:min(86vw,1370px);height:min(81dvh,925px);border:var(--edge);background:#101116ef;box-shadow:0 35px 75px #000b,inset 0 1px 0 #ffffff0f;border-radius:2.1em;overflow:hidden;animation:arrive .32s ease;display:flex;flex-direction:column}
+@keyframes arrive{from{opacity:0;transform:translateY(8px) scale(.99)}}
+header{height:5.25em;flex:none;padding:0 2em;background:linear-gradient(110deg,#202128,#15161a);border-bottom:1px solid #ffffff0d}
+.brand{font-size:1.42em;font-weight:780;letter-spacing:-.05em;gap:.36em}.brand b{color:var(--a);font-size:.64em;letter-spacing:.015em;background:#ffc74f14;padding:.2em .4em;border-radius:.37em}
+nav{gap:.4em;margin:auto}nav button{color:#c6c7d0;font-weight:590;padding:.6em 1.1em}nav .current{background:#ffffff15;color:var(--a)}
+main{overflow:auto;scrollbar-width:none;flex:1;padding:1.3em 2em 2em}
+.hero,.art{position:relative;overflow:hidden;isolation:isolate;border-radius:1.45em;background:#14151b}
+.artwork{position:absolute;inset:0;z-index:-1;background-image:url(cinema.png);background-size:200.4% 301%;background-position:var(--x) var(--y);background-repeat:no-repeat;pointer-events:none}
+.art .artwork,.movie .artwork{background-size:340% 301%;background-position:var(--crop) var(--y)}
+.hero{display:flex;align-items:end;min-height:clamp(255px,34vh,425px);padding:2.4em;background:#0d0e12}
+.hero:after,.movie:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#050609df,transparent 75%),linear-gradient(0deg,#07070a9c,transparent 55%)}
+.kicker{text-transform:uppercase;letter-spacing:.19em;font-size:.81em;color:var(--a);font-weight:740;margin-bottom:1em}
+.desc{max-width:36em}.desc p{margin:1em 0 1.45em}.progress{background:#ffffff44;overflow:hidden;border-radius:5px;height:4px}.progress div{height:100%;background:var(--a)}
+.hero .progress{max-width:21em;width:100%;margin-bottom:.65em}.hero .tools{margin-top:1.25em}
+.tabs{position:absolute;right:2em;bottom:2em;display:flex;align-items:center;gap:.65em}
+.section{margin:1.45em 0 .85em}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1.1em}
+.tile{border-radius:1em;text-align:left;align-items:flex-start;display:flex;flex-direction:column;gap:.3em;padding:0 0 .45em;min-width:0}
+.tile:hover{background:#ffffff09}.art{width:100%;aspect-ratio:1.86;border-radius:.95em;margin-bottom:.3em}.tile strong,.tile small{padding:0 .4em}
+.art .progress{position:absolute;bottom:0;inset-inline:0}.tag{position:absolute;bottom:.7em;right:.7em;padding:.25em .6em;border-radius:.55em;background:#000a;font-size:.8em;font-weight:660}
+.dock{position:fixed;bottom:2.2dvh;left:50%;transform:translateX(-50%);border:var(--edge);background:#1b1d25e6;padding:.25em .55em;border-radius:20em;box-shadow:0 12px 26px #0008;backdrop-filter:blur(30px);display:flex;align-items:center;gap:.3em}
+.dock button{min-height:2.7em;font-size:.95em}.dock:before{content:"";position:absolute;top:-.82em;width:4em;left:calc(50% - 2em);height:4px;border-radius:10px;background:#ffffff75}
+#stamp{position:fixed;bottom:3.3dvh;right:3vw;font-size:.82em;color:#acadba;letter-spacing:.06em}
+.movie{touch-action:none;position:relative;width:min(78vw,126vh);aspect-ratio:16/9;isolation:isolate;background:black;border:var(--edge);border-radius:1.25em;box-shadow:0 0 75px #0009;overflow:hidden;transition:scale .22s}
+.movie:after{background:linear-gradient(#000b,transparent 31%,transparent 61%,#000e);transition:opacity .2s}
+.movie .artwork{background-size:322% 301%;background-position:var(--crop) var(--y)}.playing .artwork{animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{scale:1.045}}
+.osd{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:1.6em 2em;transition:opacity .2s}
+.hidden .osd,.movie.hidden:after{opacity:0;pointer-events:none}.transport{justify-content:center;gap:3em;font-size:1.35em;position:absolute;inset:50% 0 auto;transform:translateY(-50%)}
+.transport button{background:#05070a99;backdrop-filter:blur(6px)}.transport .primary{background:var(--a);font-size:1.2em}
+input[type=range]{width:100%;accent-color:var(--a);height:2.3em;cursor:pointer;margin:0}
+.side{position:fixed;right:3vw;top:11vh;width:min(26em,91vw);max-height:75dvh;padding:1.4em;background:#14161bf5;backdrop-filter:blur(24px);border-radius:1.7em;border:var(--edge);overflow:auto;animation:arrive .22s;box-shadow:0 25px 65px #0009}
+.side>button{width:100%;justify-content:start;padding:.55em;margin:.3em 0;border-radius:.9em}.side .art{width:36%;flex:none;margin:0}.side h2{margin-bottom:.5em}
+input[type=search]{border:var(--edge);background:#ffffff0b;border-radius:1em;padding:.85em 1em;font-size:1.2em;width:100%;margin:1em 0}
+input:focus{outline:2px solid var(--a)}.subtitle{position:absolute;bottom:25%;left:50%;transform:translateX(-50%);background:#0009;font-size:1.2em;padding:.35em .6em;text-align:center;pointer-events:none}
+@media(max-aspect-ratio:6/5){.frame{width:95vw;height:83dvh}header{padding:0 .6em;gap:.3em}nav button{font-size:0;width:40px;height:44px}nav{gap:0}nav button svg{width:22px;height:22px}#stamp{display:none}.grid{grid-template-columns:repeat(2,1fr)}main{padding:1em}.hero{padding:1.4em}.hero .artwork{background-size:355% 301%;background-position:var(--crop) var(--y)}.movie{width:94vw;font-size:1.6vw}.tabs{bottom:auto;top:1em;right:1em}.dock{white-space:nowrap;max-width:98vw;font-size:11px;gap:0}.dock button{padding:.6em .8em}.time{display:none}}
+@media(max-height:560px){body{font-size:11px}.frame{width:94vw;height:80dvh}header{height:4em}.hero{min-height:230px}.dock{bottom:1vh}.movie{width:133vh}.osd{font-size:2.2vh}.tabs{right:1em}.dock:before{display:none}}
+@media(max-width:420px){.brand{font-size:1.12em}nav button{width:36px}.dock button{padding:.5em}.tools{gap:.4em}.hero .tools button{padding:.4em .8em}.dock{bottom:2vh}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<body><div class="floor"></div><div class="glow"></div><div id="app"></div><div id="stamp">Touch VR　/　Макет</div>
+<script>
+const paths={
+ logo:'M3 8Q3 5 7 5H17Q21 5 21 9L22 16Q22 20 18 19L14 16Q12 15 10 16L6 19Q2 20 2 16Z M10 8L15 11L10 14Z',
+ home:'M3 10L12 3L21 10V21H15V14H9V21H3Z', search:'M18 10A7 7 0 1 1 4 10A7 7 0 1 1 18 10M16 16L22 22',
+ star:'M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z', list:'M4 4H20V20L12 15L4 20Z',user:'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21C4 12 20 12 20 21',
+ play:'M6 4L20 12L6 20Z',pause:'M8 5V19M16 5V19',next:'M9 5L16 12L9 19',back:'M15 5L8 12L15 19',close:'M5 5L19 19M19 5L5 19',
+ check:'M4 12L9 17L20 6',plus:'M4 12H20M12 4V20',minus:'M4 12H20', screen:'M2 5H22V18H2ZM8 21H16',moon:'M20 15A9 9 0 0 1 9 3A9 9 0 1 0 20 15Z',
+ center:'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15M15 12A3 3 0 1 0 9 12A3 3 0 1 0 15 12',
+ browse:'M3 4H10V11H3ZM14 4H21V11H14ZM3 15H10V21H3ZM14 15H21V21H14Z',
+ cc:'M2 5H22V19H2ZM10 10Q6 8 6 12Q6 16 10 14M18 10Q14 8 14 12Q14 16 18 14',
+ shuffle:'M3 6H6C10 6 13 18 17 18H21M18 15L21 18L18 21M3 18H6L9 15M14 9L17 6H21M18 3L21 6L18 9'}
+function ico(k){return '<svg viewBox="0 0 24 24" fill="'+(k==='play'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='pause'?4:1.85)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'}
+const el=id=>document.getElementById(id), app=el('app'),btn=(cmd,icon,text='',css='',label='')=>'<button data-cmd="'+cmd+'" class="'+css+(text?'':' round')+'" aria-label="'+(label||text)+'" title="'+(label||text)+'">'+(icon?ico(icon):'')+text+'</button>'
+const films=[
+ ['Затмение','Фантастика','2026',3120,'Последняя экспедиция к границе обитаемого мира.','Сезон 1 · Серия 3'],
+ ['После дождя','Драма','2025',6660,'Встреча двух незнакомцев в ночном Токио.'],
+ ['Край льда','Приключения','2026',4920,'На север, за пределы последней карты.'],
+ ['Тихая трасса','Триллер','2024',5880,'Одна дорога. Ни одного указателя.'],
+ ['Обсерватория','Фэнтези','2025',6000,'Город над облаками впервые за век принимает гостей.'],
+ ['Паром','Детектив','2026',6840,'До берега пять часов. Этого должно хватить.']]
+let pos=[1000,1900,860,0,0,0], saved=new Set([1,4]), tab='home', id=0, film=false, paused=false, hidden=false, side='', size=100, cc=false, dx=0,dy=0, q='',previous='home',choice=-1
+const time=s=>(s>=3600?Math.floor(s/3600)+':':'')+[Math.floor(s/60)%60,Math.floor(s%60)].map(n=>('0'+n).slice(-2)).join(':')
+const art=i=>'<div class="artwork" style="--x:'+(i%2*100)+'%;--y:'+Math.floor(i/2)*50+'%;--crop:'+([25,90,7,90,17,75][i])+'%"></div>'
+const bar=i=>'<div class="progress"><div style="width:'+100*pos[i]/films[i][3]+'%"></div></div>'
+const tile=i=>'<button class="tile" data-cmd="open'+i+'"><div class="art">'+art(i)+'<span class="tag">'+time(films[i][3])+'</span>'+bar(i)+'</div><strong>'+films[i][0]+'</strong><small>'+films[i][2]+' · '+films[i][1]+'</small></button>'
+function hero(){let f=films[id];return '<div class="hero">'+art(id)+'<div class="desc"><div class="kicker">'+(tab==='star'?'Подбор · '+f[1]:pos[id]?'Продолжить просмотр':f[1])+'</div><h1>'+f[0]+'</h1><p>'+(f[5]||f[2])+'　·　'+f[1]+'　·　'+(pos[id]?'Ещё '+Math.ceil((f[3]-pos[id])/60)+' мин':time(f[3]))+'</p>'+(pos[id]?bar(id):'')+'<div class="tools">'+btn('watch','play',pos[id]?'Продолжить':'Смотреть','primary')+btn('save',saved.has(id)?'check':'plus','','soft',saved.has(id)?'Убрать из списка':'Буду смотреть')+(tab==='star'?btn('random','shuffle','Ещё','soft'):'')+'</div></div><div class="tabs">'+btn('prev','back','','soft','Предыдущий')+btn('next','next','','soft','Следующий')+'</div></div>'}
+function tiles(){let items=films.map((f,i)=>i).filter(i=>tab==='list'?saved.has(i):tab==='search'?films[i].join(' ').toLowerCase().includes(q.toLowerCase()):i!==id);return '<div class="grid">'+items.map(tile).join('')+'</div>'+(!items.length?'<p>Здесь пока пусто</p>':'')}
+function catalogue(){return '<section class="frame"><header><div class="brand row"><span class="gold">'+ico('logo')+'</span>Touch <b>VR</b></div><nav>'+Object.entries({home:'Главная',star:'Подбор',search:'Поиск',list:'Моё'}).map(([k,v])=>btn(k,k,v,k===tab?'current':'')).join('')+'</nav><span class="time">'+new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})+'</span>'+btn('user','user','','soft','Профиль')+'</header><main>'+(tab==='home'||tab==='star'?hero()+'<h2 class="section">'+(tab==='star'?'Другие варианты':'Вам может понравиться')+'</h2>':tab==='search'?'<h2>Поиск</h2><input id="query" type="search" placeholder="Название или жанр">':'<h2 class="section">Буду смотреть</h2>')+'<div id="grid">'+tiles()+'</div></main></section>'}
+function cinema(){let f=films[id];return '<section id="movie" class="movie '+(paused?'':'playing')+(hidden?' hidden':'')+'" style="scale:'+size/100+';translate:'+dx+'px '+dy+'px">'+art(id)+(cc?'<div class="subtitle">'+f[4]+'</div>':'')+'<div class="osd"><div class="row">'+btn('exit','back','','soft','Вернуться')+'<div><h2>'+f[0]+'</h2><small>'+(f[5]||f[1])+'</small></div></div><div class="row transport">'+btn('rew','','↶ 10','soft','Назад 10 секунд')+btn('toggle',paused?'play':'pause','','primary',paused?'Продолжить':'Пауза')+btn('fwd','','10 ↷','soft','Вперёд 10 секунд')+'</div><div><div class="row"><span id="t">'+time(pos[id])+'</span><input id="track" type="range" min="0" max="'+f[3]+'" value="'+pos[id]+'" aria-label="Перемотка"><span>'+time(f[3])+'</span></div><div class="row spread">'+btn('cc','cc','Субтитры',cc?'on':'soft')+btn('browse','browse','Обзор','soft')+'</div></div></div></section>'}
+function draw(){
+ document.querySelector('.glow').innerHTML=art(id)
+ app.innerHTML=(film?cinema():catalogue())+'<div class="dock" id="dock">'+(film?btn('shrink','minus','','','Уменьшить')+'<span>'+size+'%</span>'+btn('grow','plus','','','Увеличить')+btn('reset','center','Передо мной'):btn('watch','screen','Кинотеатр'))+btn('dark','moon',document.body.classList.contains('dark')?'Сияние':'Затемнить')+'</div>'
+ if(side){let html=side==='user'?'<h2>Зритель</h2><p>Демонстрационный профиль</p>'+btn('list','list','Буду смотреть · '+saved.size):choice<0?films.map((f,i)=>'<button data-cmd="choose'+i+'"><div class="art">'+art(i)+'</div>'+f[0]+'</button>').join(''):'<h2>'+films[choice][0]+'</h2><p>'+films[choice][4]+'</p>'+btn('replace','play','Смотреть','primary')+btn('browse','back','К списку')
+ app.insertAdjacentHTML('beforeend','<aside class="side"><div class="row spread"><h2>'+(side==='user'?'Профиль':'Обзор')+'</h2>'+btn('close','close','','soft','Закрыть')+'</div>'+html+'</aside>')}
+ if(el('query'))el('query').value=q
+}
+function act(c){
+ if(c==='close'){side='';choice=-1}
+ else if(c==='user'||c==='browse'){side=c;choice=-1;hidden=false}
+ else if(c.startsWith('choose'))choice=+c.slice(6)
+ else if(c==='replace'){id=choice;side='';choice=-1;paused=false}
+ else if(c==='watch'){film=true;hidden=paused=false;previous=tab;side=''}
+ else if(c==='exit'){film=false;tab=previous;side='';hidden=false}
+ else if(c==='cc')cc=!cc
+ else if(c==='toggle')paused=!paused
+ else if(c==='rew'||c==='fwd')pos[id]=Math.min(films[id][3],Math.max(0,pos[id]+(c==='rew'?-10:10)))
+ else if(c==='save')saved.has(id)?saved.delete(id):saved.add(id)
+ else if(c==='random')id=(id+1+Math.floor(Math.random()*5))%6
+ else if(c==='next'||c==='prev')id=(id+(c==='next'?1:5))%6
+ else if(c==='dark')document.body.classList.toggle('dark')
+ else if(c==='reset'){size=100;dx=dy=0}
+ else if(c==='grow'||c==='shrink')size=Math.min(120,Math.max(70,size+(c==='grow'?10:-10)))
+ else if(c.startsWith('open')){id=+c.slice(4);tab='home'}
+ else {tab=c;side='';if(tab==='star')id=(id+1)%6}
+ draw()
+}
+let drag=null,moved=false
+app.onpointerdown=e=>{moved=false;if(e.target.closest('#movie')&&!e.target.closest('button,input')&&!side){drag=[e.clientX,e.clientY,dx,dy];el('movie').setPointerCapture(e.pointerId)}}
+app.onpointermove=e=>{if(!drag)return;let x=e.clientX-drag[0],y=e.clientY-drag[1];if(Math.abs(x)+Math.abs(y)>6)moved=true;if(moved){dx=Math.min(innerWidth*.32,Math.max(-innerWidth*.32,drag[2]+x));dy=Math.min(innerHeight*.3,Math.max(-innerHeight*.3,drag[3]+y));el('movie').style.translate=dx+'px '+dy+'px'}}
+app.onpointerup=app.onpointercancel=()=>drag=null
+app.onclick=e=>{let b=e.target.closest('button');if(b)return act(b.dataset.cmd);if(e.target.closest('input,.side,.dock')||moved)return;if(side)return act('close');if(film){hidden=!hidden;el('movie').classList.toggle('hidden',hidden)}}
+app.oninput=e=>{if(e.target.id==='query'){q=e.target.value;el('grid').innerHTML=tiles()}else if(e.target.id==='track'){pos[id]=+e.target.value;el('t').textContent=time(pos[id])}}
+document.onkeydown=e=>{if(e.key==='Escape')act(side?'close':film?'exit':'home');if(e.target.closest('button,input'))return;if(film&&[' ','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();act(e.key===' '?'toggle':e.key==='ArrowLeft'?'rew':'fwd')}}
+setInterval(()=>{if(!film||paused||document.hidden||el('track').matches(':active'))return;pos[id]++;if(pos[id]>=films[id][3]){pos[id]=0;paused=true;draw()}el('track').value=pos[id];el('t').textContent=time(pos[id])},1000)
+if(location.hash==='#cinema'){film=true; paused=true}
+draw()
+</script></body></html>

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
@@ -68,6 +69,42 @@ class PlayerWindowDeviceTest {
                 modes.forEach(::verify)
             } finally {
                 main { activity.requestedOrientation = original }
+            }
+        }
+    }
+
+    @Test fun borrowedCinemaSurfaceKeepsTheMovieRunningAndReturnsToPanel() = withVideo { activity ->
+        val player = activity.player
+        val panel = player.surface
+        val parent = panel.parent as ViewGroup
+        lateinit var cinema: SurfaceView
+        main {
+            cinema = SurfaceView(activity)
+            parent.addView(cinema, 640, 360)
+        }
+        try {
+            await("cinema surface") { cinema.holder.surface.isValid }
+            fun switchOutput(enter: Boolean) {
+                lateinit var start: VideoProgress
+                main {
+                    start = checkNotNull(player.videoProgress())
+                    player.setImmersiveVideoSurface(if (enter) cinema.holder.surface else null)
+                    assertEquals(if (enter) View.GONE else View.VISIBLE, panel.visibility)
+                    assertTrue(cinema.holder.surface.isValid)
+                }
+                await(if (enter) "cinema frames" else "new panel frames") {
+                    val current = player.videoProgress() ?: return@await false
+                    assertTrue("Position reset", current.positionMs >= start.positionMs)
+                    current.positionMs >= start.positionMs + 300 && current.renderedFrames >= start.renderedFrames + 2
+                }
+            }
+            switchOutput(true)
+            switchOutput(false)
+            main { assertTrue("Borrowed surface released by the player", cinema.holder.surface.isValid) }
+        } finally {
+            main {
+                player.setImmersiveVideoSurface(null)
+                parent.removeView(cinema)
             }
         }
     }

@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -27,6 +28,14 @@ private class CinemaLayer(context: Context) : FrameLayout(context) {
             invalidate()
         }
     private var down: Long? = null
+
+    // Hardware acceleration can update a child display list without redrawing this parent.
+    // Repost the overlay only for changed content, including WebView controls and captions.
+    @androidx.annotation.RequiresApi(26)
+    override fun onDescendantInvalidated(child: View, target: View) {
+        super.onDescendantInvalidated(child, target)
+        if (this.target != null) invalidate()
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
         val output = target ?: return

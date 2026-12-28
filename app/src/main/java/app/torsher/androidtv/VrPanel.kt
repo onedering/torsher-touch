@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -74,17 +76,20 @@ internal fun VrPanel(route: String, onSelect: (TouchAction) -> Unit) {
         val wide = maxWidth >= 720.dp
         val showLabels = maxWidth >= 396.dp
         val inset = if (maxWidth >= 372.dp) 12.dp else 2.dp
+        val scrollTabs = maxWidth < 320.dp
         Row(
             modifier = Modifier.padding(horizontal = inset).widthIn(max = 920.dp).fillMaxWidth()
                 .clip(vrPanelShape).background(vrSurface).border(1.dp, vrBorder, vrPanelShape)
-                .selectableGroup().padding(4.dp),
+                .selectableGroup().padding(4.dp)
+                .then(if (scrollTabs) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for ((action, icon) in vrDestinations) {
                 val label = stringResource(action.label)
                 val active = action == selected
                 val interaction = remember { MutableInteractionSource() }
-                val target = Modifier.weight(1f).defaultMinSize(minHeight = 60.dp)
+                val target = (if (scrollTabs) Modifier.width(60.dp) else Modifier.weight(1f))
+                    .defaultMinSize(minHeight = 60.dp)
                     .vrTarget(interaction, active)
                     .selectable(
                         selected = active, role = Role.Tab, interactionSource = interaction,

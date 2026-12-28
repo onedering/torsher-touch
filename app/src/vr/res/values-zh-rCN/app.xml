@@ -1,0 +1,10 @@
+<resources>
+    <string name="vr_unavailable">无法启动 OpenXR。正在返回窗口。</string>
+    <string name="vr_catalog">浏览</string>
+    <string name="vr_close">关闭</string>
+    <string name="vr_confirm">打开详情将结束当前播放。</string>
+    <string name="vr_open">打开详情</string>
+    <string name="vr_back">返回</string>
+    <string name="vr_retry">重新加载目录</string>
+    <string name="vr_loading">正在加载…</string>
+</resources>

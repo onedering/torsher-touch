@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vr_enter_cinema">Cinema</string>
+    <string name="vr_exit_cinema">Return to panel</string>
+    <string name="vr_browse">Browse</string>
+    <string name="vr_screen">Screen</string>
+    <string name="vr_close_controls">Close screen controls</string>
+    <string name="vr_screen_shrink">Make screen smaller</string>
+    <string name="vr_screen_enlarge">Make screen larger</string>
+    <string name="vr_recenter">Center in front of me</string>
+    <string name="vr_scale_percent">%1$d%%</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vr_enter_cinema">Кинотеатр</string>
+    <string name="vr_exit_cinema">Вернуться в панель</string>
+    <string name="vr_browse">Обзор</string>
+    <string name="vr_screen">Экран</string>
+    <string name="vr_close_controls">Закрыть настройки экрана</string>
+    <string name="vr_screen_shrink">Уменьшить экран</string>
+    <string name="vr_screen_enlarge">Увеличить экран</string>
+    <string name="vr_recenter">Передо мной</string>
+    <string name="vr_scale_percent">%1$d%%</string>
+</resources>

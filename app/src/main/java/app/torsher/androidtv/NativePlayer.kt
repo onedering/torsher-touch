@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.Surface
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
@@ -28,6 +29,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.util.concurrent.atomic.AtomicReference
@@ -42,14 +44,19 @@ import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
 internal class NativePlayer(
     private val context: Context,
-    /** Поверхность под WebView; оболочка показывает её, пока плеер активен */
+    /** Локальная поверхность под WebView */
     val surface: VideoSurface,
     private val send: (String) -> Unit,
     private val onActiveChanged: (Boolean) -> Unit,
     private val onPlaybackChanged: (Boolean) -> Unit = {},
     private val textureProvider: () -> TextureView? = { null },
+    private val onVideoAspectChanged: (Float?) -> Unit = {},
+    private val onImmersiveVideoVisible: (Boolean) -> Unit = {},
 ) {
     private var texture: TextureView? = null
+    private var immersiveSurface: Surface? = null
+    private var immersiveVideoVisible = false
+    private var videoAspect: Float? = null
     private var player: ExoPlayer? = null
     private var metrics: PlaybackMetrics? = null
     internal val firstFrameMs: Long? get() = metrics?.firstFrameMs
@@ -96,8 +103,49 @@ internal class NativePlayer(
         surface.resize(if (inPip) VideoScale.Fit else scale)
     }
 
-    internal fun sourceAspectRatio(): Float? = player?.videoSize?.let { size ->
-        if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else null
+    internal fun sourceAspectRatio(): Float? = player?.videoSize?.displayAspectRatio()
+
+    /** Called on the application thread. Restore local output before destroying the borrowed surface. */
+    internal fun setImmersiveVideoSurface(output: Surface?) {
+        if (immersiveSurface === output) return
+        immersiveSurface = output
+        setImmersiveVideoVisible(false)
+        val exo = player ?: return
+        if (output == null) attachLocalVideo(exo) else attachImmersiveVideo(exo, output)
+    }
+
+    private fun attachLocalVideo(exo: ExoPlayer) {
+        val output = texture
+        surface.visibility = if (output == null) View.VISIBLE else View.INVISIBLE
+        if (output == null) {
+            exo.setVideoSurfaceView(surface)
+        } else {
+            output.visibility = View.VISIBLE
+            exo.setVideoTextureView(output)
+        }
+        (output ?: surface).keepScreenOn = exo.isPlaying
+    }
+
+    private fun attachImmersiveVideo(exo: ExoPlayer, output: Surface) {
+        exo.setVideoSurface(output)
+        surface.keepScreenOn = false
+        surface.visibility = View.GONE
+        texture?.let {
+            it.keepScreenOn = false
+            it.visibility = View.GONE
+        }
+    }
+
+    private fun setImmersiveVideoVisible(visible: Boolean) {
+        if (immersiveVideoVisible == visible) return
+        immersiveVideoVisible = visible
+        onImmersiveVideoVisible(visible)
+    }
+
+    private fun setVideoAspect(aspect: Float?) {
+        if (videoAspect == aspect) return
+        videoAspect = aspect
+        onVideoAspectChanged(aspect)
     }
 
     private val tick = object : Runnable {
@@ -151,14 +199,15 @@ internal class NativePlayer(
         // Don't let a forced/default MKV track start a second renderer in Media3.
         exo.trackSelectionParameters = playbackTracks(exo.trackSelectionParameters)
         player = exo
-        val output = textureProvider()
-        texture = output
-        if (output != null) exo.setVideoTextureView(output) else exo.setVideoSurfaceView(surface)
+        texture = textureProvider()
+        val output = immersiveSurface
+        if (output == null) attachLocalVideo(exo) else attachImmersiveVideo(exo, output)
         exo.setVideoFrameMetadataListener { timestampUs, releaseNs, _, _ ->
             current.frame.set(NativeFrame(timestampUs / 1000, clock?.offsetSeconds(), releaseNs))
         }
         metrics?.let(exo::addListener)
         exo.addListener(listener)
+        exo.addAnalyticsListener(listener)
         if (!wasActive) onActiveChanged(true)
         ticker.post(tick)
         state.events += "emptied"
@@ -172,11 +221,10 @@ internal class NativePlayer(
         val output = texture ?: return
         val exo = player ?: return
         texture = null
+        if (immersiveSurface != null) return
         onPlaybackChanged(false)
         output.keepScreenOn = false
-        surface.visibility = View.VISIBLE
-        surface.keepScreenOn = exo.isPlaying
-        exo.setVideoSurfaceView(surface)
+        attachLocalVideo(exo)
         output.visibility = View.GONE
         if (exo.isPlaying) onPlaybackChanged(true)
     }
@@ -269,6 +317,7 @@ internal class NativePlayer(
         sourceId = null
         scale = VideoScale.Fit
         surface.resize(VideoScale.Fit, VideoSize.UNKNOWN)
+        surface.visibility = View.GONE
         onActiveChanged(false)
     }
 
@@ -277,6 +326,7 @@ internal class NativePlayer(
         // release() can still notify listeners, including a decoder release timeout.
         // After stop or source replacement no such event belongs to the active stream.
         exo.removeListener(listener)
+        exo.removeAnalyticsListener(listener)
         metrics?.let {
             exo.removeListener(it)
             it.finish(video = videoProgress())
@@ -286,6 +336,8 @@ internal class NativePlayer(
         ticker.removeCallbacks(tick)
         (texture ?: surface).keepScreenOn = false
         texture = null
+        setImmersiveVideoVisible(false)
+        setVideoAspect(null)
         onPlaybackChanged(false)
         val started = SystemClock.elapsedRealtime()
         exo.release()
@@ -365,7 +417,7 @@ internal class NativePlayer(
         if (lastReady < HAVE_ENOUGH_DATA && state.readyState == HAVE_ENOUGH_DATA) state.events += "canplay"
     }
 
-    private inner class Listener : Player.Listener {
+    private inner class Listener : Player.Listener, AnalyticsListener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             val exo = player ?: return
             when (playbackState) {
@@ -402,7 +454,7 @@ internal class NativePlayer(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             // Экран держим, пока кадры идут: пауза на час отдаёт его системе
-            (texture ?: surface).keepScreenOn = isPlaying
+            if (immersiveSurface == null) (texture ?: surface).keepScreenOn = isPlaying
             onPlaybackChanged(isPlaying)
             if (isPlaying) {
                 state.ended = false
@@ -417,6 +469,7 @@ internal class NativePlayer(
                         group.isTrackSelected(index) && preferDirectVideo(group.getTrackFormat(index))
                     }
                 }) useDirectSurface()
+            if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) setImmersiveVideoVisible(false)
             state.audio = tracks.groups
                 .filter { it.type == C.TRACK_TYPE_AUDIO }
                 .map { group ->
@@ -430,10 +483,15 @@ internal class NativePlayer(
             if (texture != null && (aboveFullHd(videoSize.width, videoSize.height) ||
                     player?.videoFormat?.let(::preferDirectVideo) == true)) useDirectSurface()
             surface.resize(if (inPip) VideoScale.Fit else scale, videoSize)
+            setVideoAspect(videoSize.displayAspectRatio())
         }
 
         override fun onRenderedFirstFrame() {
             publish()
+        }
+
+        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+            if (output === immersiveSurface && state.error == null) setImmersiveVideoVisible(true)
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -442,6 +500,7 @@ internal class NativePlayer(
             state.seeking = false
             state.error = PlayerErrorState(mediaErrorCode(error.errorCode), error.errorCodeName)
             state.events += "error"
+            setImmersiveVideoVisible(false)
             publish()
         }
     }
@@ -492,6 +551,10 @@ internal fun playbackTracks(current: TrackSelectionParameters): TrackSelectionPa
 
 private fun aboveFullHd(width: Int, height: Int) =
     maxOf(width, height) > 1920 || minOf(width, height) > 1080
+
+private fun VideoSize.displayAspectRatio(): Float? =
+    if (width > 0 && height > 0) (width * pixelWidthHeightRatio / height).takeIf { it.isFinite() && it > 0f }
+    else null
 
 @OptIn(UnstableApi::class)
 internal fun preferDirectVideo(format: Format): Boolean {

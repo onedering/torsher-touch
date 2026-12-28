@@ -1,0 +1,184 @@
+package app.torsher.androidtv
+
+import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PorterDuff
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
+
+/** Media3 owns video. Only the transparent Android controls and captions go into this surface. */
+private class CinemaLayer(activity: Activity, val failure: () -> Unit) : FrameLayout(activity) {
+    var target: Surface? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private var down: Long? = null
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val output = target ?: return
+        if (!output.isValid || width == 0 || height == 0) return
+        try {
+            val ui = output.lockHardwareCanvas()
+            try {
+                ui.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                val saved = ui.save()
+                ui.scale(ui.width.toFloat() / width, ui.height.toFloat() / height)
+                super.dispatchDraw(ui)
+                ui.restoreToCount(saved)
+            } finally {
+                output.unlockCanvasAndPost(ui)
+            }
+        } catch (_: IllegalStateException) {
+            post(failure)
+        } catch (_: Surface.OutOfResourcesException) {
+            post(failure)
+        }
+    }
+
+    fun pointer(action: Int, x: Float, y: Float) {
+        if (target == null || !x.isFinite() || !y.isFinite()) return
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) down = now
+        val event = MotionEvent.obtain(down ?: return, now, action, x * width, y * height, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        try {
+            dispatchTouchEvent(event)
+        } finally {
+            event.recycle()
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) down = null
+        }
+    }
+}
+
+class CinemaActivity : ComponentActivity() {
+    private var owner: QuestHeadset? = null
+    private var session: VrSession? = null
+    private lateinit var controls: CinemaLayer
+    private var closing = false
+    private var attached = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val panel = QuestHeadset.take() ?: return finish()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        controls = CinemaLayer(this, ::failed)
+        setContentView(controls)
+        if (!panel.attach(this, controls)) return finish()
+        owner = panel
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (owner?.consumeBack() != true) leave() }
+        })
+        try {
+            System.loadLibrary("openxr_loader")
+            System.loadLibrary("torsher_vr")
+        } catch (_: UnsatisfiedLinkError) {
+            failed()
+            return
+        }
+        val renderer = VrSession(this)
+        session = renderer
+        thread(name = "Touch-OpenXR") {
+            try {
+                renderer.run(this)
+            } catch (_: UnsatisfiedLinkError) {
+                runOnUiThread { failed() }
+            } finally {
+                runOnUiThread { complete() }
+            }
+        }
+        controls.postDelayed({ if (!attached && !closing) failed() }, 12_000)
+    }
+
+    internal fun adjust(aspect: Float, size: Float, recenter: Boolean, visible: Boolean) {
+        if (!closing) session?.configure(aspect, size, recenter, visible)
+    }
+
+    internal fun surfaces(video: Surface?, ui: Surface?) {
+        if (closing && video != null) return
+        if (ui != null) {
+            val canvas = ui.lockHardwareCanvas()
+            try { canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR) }
+            finally { ui.unlockCanvasAndPost(canvas) }
+        }
+        controls.target = ui
+        attached = ui != null
+        owner?.output(video)
+    }
+
+    internal fun pointer(action: Int, x: Float, y: Float) {
+        if (!closing) controls.pointer(action,x,y)
+    }
+
+    internal fun back() {
+        if (!closing) onBackPressedDispatcher.onBackPressed()
+    }
+
+    internal fun scaleChanged(value: Float) { owner?.scaleChanged(value) }
+
+    internal fun failed() {
+        if (!closing) owner?.unavailable()
+        leave()
+    }
+
+    internal fun leave() {
+        if (closing) return
+        closing = true
+        session?.stop()
+        complete()
+    }
+
+    private fun complete() {
+        closing = true
+        session = null
+        if (::controls.isInitialized) controls.target = null
+        owner?.detach(this)
+        owner = null
+        if (!isFinishing && !isDestroyed) finish()
+    }
+
+    override fun onPause() {
+        if (!closing) owner?.background()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        owner?.foreground()
+    }
+
+    override fun onDestroy() {
+        leave()
+        super.onDestroy()
+    }
+}
+
+/** JNI callbacks are serialized on the UI thread. Only surface hand-off blocks the XR thread. */
+internal class VrSession(private val cinema: CinemaActivity) {
+    external fun run(activity: Activity)
+    external fun stop()
+    external fun configure(aspect: Float, size: Float, recenter: Boolean, videoVisible: Boolean)
+
+    fun surfaces(video: Surface?, ui: Surface?) {
+        val swap = FutureTask<Unit> { cinema.surfaces(video, ui) }
+        cinema.runOnUiThread(swap)
+        swap.get()
+    }
+    fun pointer(action: Int, x: Float, y: Float) = cinema.runOnUiThread { cinema.pointer(action, x, y) }
+    fun back() = cinema.runOnUiThread { cinema.back() }
+    fun scaleChanged(scale: Float) = cinema.runOnUiThread { cinema.scaleChanged(scale) }
+    fun failure(reason: String) = cinema.runOnUiThread {
+        android.util.Log.w("TouchXR", reason.take(160))
+        cinema.failed()
+    }
+}

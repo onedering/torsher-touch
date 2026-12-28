@@ -1,0 +1,10 @@
+<resources>
+    <string name="vr_unavailable">Не удалось запустить OpenXR. Возвращаемся в окно.</string>
+    <string name="vr_catalog">Обзор</string>
+    <string name="vr_close">Закрыть</string>
+    <string name="vr_confirm">При переходе к карточке текущий просмотр завершится.</string>
+    <string name="vr_open">Открыть карточку</string>
+    <string name="vr_back">Назад</string>
+    <string name="vr_retry">Обновить каталог</string>
+    <string name="vr_loading">Загрузка…</string>
+</resources>

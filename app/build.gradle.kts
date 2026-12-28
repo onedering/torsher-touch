@@ -19,7 +19,22 @@ require(signingInputs.all { it == null } || signingInputs.all { !it.isNullOrBlan
     "Set all four Android signing variables or omit them for unsigned release builds."
 }
 
+// Keep the NDK and OpenXR out of standard mobile and TV workflows.
+val buildQuest = providers.gradleProperty("touchVr").orNull == "true"
+
 android {
+    if (buildQuest) {
+        ndkVersion = "28.2.13676358"
+        buildFeatures.prefab = true
+        externalNativeBuild.cmake {
+            path = file("src/vr/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+        defaultConfig {
+            ndk.abiFilters += "arm64-v8a"
+            externalNativeBuild.cmake.arguments += "-DANDROID_STL=c++_shared"
+        }
+    }
     namespace = "app.torsher.androidtv"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
@@ -60,6 +75,11 @@ android {
         create("tvPreview") {
             initWith(getByName("preview"))
             applicationIdSuffix = ".tv"
+        }
+        if (buildQuest) create("vr") {
+            applicationIdSuffix = ".vr"
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
         }
         release {
             isMinifyEnabled = true
@@ -128,6 +148,10 @@ abstract class BundleNotice : DefaultTask() {
 val noticeFile = rootProject.layout.projectDirectory.file("PRIVACY.md")
 val englishNoticeFile = rootProject.layout.projectDirectory.file("docs/privacy-en.md")
 androidComponents.onVariants { variant ->
+    if (variant.name == "vr") variant.outputs.forEach {
+        it.versionName.set("1.12.0-001")
+        it.versionCode.set(1)
+    }
     val bundle = tasks.register<BundleNotice>("bundle${variant.name.replaceFirstChar { it.uppercase() }}Notice") {
         notice.set(noticeFile)
         englishNotice.set(englishNoticeFile)
@@ -145,6 +169,7 @@ licensee {
 }
 
 dependencies {
+    if (buildQuest) implementation("org.khronos.openxr:openxr_loader_for_android:1.1.63")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

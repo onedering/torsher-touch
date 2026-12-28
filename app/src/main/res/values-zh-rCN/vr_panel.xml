@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vr_enter_cinema">影院</string>
+    <string name="vr_exit_cinema">返回面板</string>
+    <string name="vr_browse">浏览</string>
+    <string name="vr_screen">屏幕</string>
+    <string name="vr_close_controls">关闭屏幕控制</string>
+    <string name="vr_screen_shrink">缩小屏幕</string>
+    <string name="vr_screen_enlarge">放大屏幕</string>
+    <string name="vr_recenter">将屏幕移到正前方</string>
+    <string name="vr_scale_percent">%1$d%%</string>
+</resources>

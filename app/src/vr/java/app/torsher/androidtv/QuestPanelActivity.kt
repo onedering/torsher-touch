@@ -2,6 +2,7 @@ package app.torsher.androidtv
 
 import android.content.Intent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -11,6 +12,10 @@ import java.lang.ref.WeakReference
 
 class QuestPanelActivity : MainActivity() {
     internal override val headset = QuestHeadset(this)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) headset.interaction()
+        return super.dispatchTouchEvent(ev)
+    }
 }
 
 internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
@@ -22,6 +27,8 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
 
     private var route by mutableStateOf("/")
     private var size by mutableIntStateOf(100)
+    private var interactionCount by mutableIntStateOf(0)
+    fun interaction() { if (active) interactionCount++ }
     private var visible = false
     private var aspect = 16f / 9f
     private var cinema: CinemaActivity? = null
@@ -50,7 +57,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
                     immersive = immersive, scalePercent = size, canShrink = size > 65,
                     canEnlarge = size < 145, onEnter = ::enter, onShrink = { resize(-10) },
                     onEnlarge = { resize(10) }, onRecenter = { configure(true) },
-                    onBrowse = { shelf = true }, onExit = { cinema?.leave() }
+                    onBrowse = { shelf = true }, onExit = { cinema?.leave() }, interactionCount = interactionCount
                 )
             }
             layer.addView(this, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END).apply {

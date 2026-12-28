@@ -31,7 +31,7 @@ android {
             version = "3.22.1"
         }
         defaultConfig {
-            ndk.abiFilters += "arm64-v8a"
+            ndk.abiFilters += listOf("arm64-v8a", "x86_64")
             externalNativeBuild.cmake.arguments += "-DANDROID_STL=c++_shared"
         }
     }

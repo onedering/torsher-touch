@@ -1,6 +1,8 @@
 package app.torsher.androidtv
 
 import android.app.Activity
+import android.content.Context
+import androidx.core.graphics.withScale
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
@@ -17,7 +19,8 @@ import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
 /** Media3 owns video. Only the transparent Android controls and captions go into this surface. */
-private class CinemaLayer(activity: Activity, val failure: () -> Unit) : FrameLayout(activity) {
+private class CinemaLayer(context: Context) : FrameLayout(context) {
+    var failure: () -> Unit = {}
     var target: Surface? = null
         set(value) {
             field = value
@@ -32,13 +35,14 @@ private class CinemaLayer(activity: Activity, val failure: () -> Unit) : FrameLa
             val ui = output.lockHardwareCanvas()
             try {
                 ui.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                val saved = ui.save()
-                ui.scale(ui.width.toFloat() / width, ui.height.toFloat() / height)
-                super.dispatchDraw(ui)
-                ui.restoreToCount(saved)
+                ui.withScale(ui.width.toFloat() / this@CinemaLayer.width, ui.height.toFloat() / this@CinemaLayer.height) {
+                    super.dispatchDraw(ui)
+                }
             } finally {
                 output.unlockCanvasAndPost(ui)
             }
+        } catch (_: IllegalArgumentException) {
+            post(failure)
         } catch (_: IllegalStateException) {
             post(failure)
         } catch (_: Surface.OutOfResourcesException) {
@@ -72,7 +76,7 @@ class CinemaActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val panel = QuestHeadset.take() ?: return finish()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        controls = CinemaLayer(this, ::failed)
+        controls = CinemaLayer(this).apply { failure = ::failed }
         setContentView(controls)
         if (!panel.attach(this, controls)) return finish()
         owner = panel
@@ -117,7 +121,10 @@ class CinemaActivity : ComponentActivity() {
     }
 
     internal fun pointer(action: Int, x: Float, y: Float) {
-        if (!closing) controls.pointer(action,x,y)
+        if (!closing) {
+            if (action == MotionEvent.ACTION_DOWN) owner?.interaction()
+            controls.pointer(action, x, y)
+        }
     }
 
     internal fun back() {

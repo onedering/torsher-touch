@@ -47,7 +47,7 @@ internal data class TouchRelease(
         { it.prerelease ?: Int.MAX_VALUE },
     )
 
-    val label: String get() = tag.removePrefix("v")
+    val label: String get() = tag.removePrefix("vr-").removePrefix("v")
 }
 
 internal fun touchRelease(tag: String): TouchRelease? {
@@ -70,11 +70,13 @@ internal fun installedTouchRelease(version: String, code: Int): TouchRelease? {
     return if (number in 1..98) touchRelease("$version-preview.$number") else release
 }
 
-internal fun newestRelease(releases: JSONArray, allowPreviews: Boolean): TouchRelease? =
+internal fun newestRelease(releases: JSONArray, allowPreviews: Boolean, quest: Boolean = false): TouchRelease? =
     (0 until releases.length()).mapNotNull { i ->
         val item = releases.optJSONObject(i) ?: return@mapNotNull null
         if (item.optBoolean("draft") || (!allowPreviews && item.optBoolean("prerelease"))) return@mapNotNull null
-        touchRelease(item.optString("tag_name"))?.takeIf { allowPreviews || it.prerelease == null }
+        val tag = item.optString("tag_name")
+        if (tag.startsWith("vr-v") != quest) return@mapNotNull null
+        touchRelease(tag.removePrefix("vr-"))?.copy(tag = tag)?.takeIf { allowPreviews || it.prerelease == null }
     }.maxOrNull()
 
 private fun latestTouchRelease(allowPreviews: Boolean): TouchRelease? {
@@ -89,7 +91,7 @@ private fun latestTouchRelease(allowPreviews: Boolean): TouchRelease? {
         connection.setRequestProperty("User-Agent", "Torsher-Touch")
         if (connection.responseCode != 200) return null
         val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-        newestRelease(releases, allowPreviews)
+        newestRelease(releases, allowPreviews, quest = BuildConfig.BUILD_TYPE == "vr")
     } finally {
         connection.disconnect()
     }

@@ -7,6 +7,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MobileTest {
+    @Test fun questAndPhoneReleaseChannelsStaySeparate() {
+        val releases = JSONArray("""[{"tag_name":"v9.0.0-002"},{"tag_name":"vr-v1.12.0-001"}]""")
+        val quest = newestRelease(releases, allowPreviews = false, quest = true)
+        assertEquals("vr-v1.12.0-001", quest?.tag)
+        assertEquals("1.12.0-001", quest?.label)
+        assertEquals("9.0.0-002", newestRelease(releases, allowPreviews = false)?.label)
+        assertNull(newestRelease(JSONArray("""[{"tag_name":"vr-v1.12.0-001"}]"""), false))
+    }
+
     @Test fun stableUpdatesIgnoreDraftsAndPrereleases() {
         val releases = JSONArray("""[
             {"tag_name":"v2.0.0-001","draft":true},

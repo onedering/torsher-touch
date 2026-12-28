@@ -134,8 +134,17 @@ internal fun VrCinemaControls(
     onBrowse: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    interactionCount: Int = 0,
 ) {
     var expanded by remember(immersive) { mutableStateOf(false) }
+    var visible by remember(immersive, interactionCount, expanded) { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(immersive, interactionCount, expanded) {
+        if (!expanded) {
+            kotlinx.coroutines.delay(5000L)
+            visible = false
+        }
+    }
+    if (!visible) return
     BackHandler(enabled = immersive && expanded) { expanded = false }
 
     val screen = stringResource(R.string.vr_screen)

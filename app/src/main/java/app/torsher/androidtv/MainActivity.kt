@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -699,7 +700,7 @@ open class MainActivity : ComponentActivity() {
                 is ShowcaseMessage.Player -> {
                     val command = message.command
                     if (command is PlayerCommand.Load) {
-                        headset?.beginSource(showcase?.view, android.net.Uri.parse(command.url).lastPathSegment.orEmpty())
+                        headset?.beginSource(showcase?.view, command.url.toUri().lastPathSegment.orEmpty())
                     }
                     player.handle(command)
                 }

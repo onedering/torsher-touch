@@ -1,5 +1,23 @@
 # История изменений
 
+## [Touch VR 1.12.0-002](https://github.com/onedering/torsher-touch/releases/tag/vr-v1.12.0-002) · 29 декабря 2026
+
+### Русский
+
+- В кинотеатре открой **Экран → Формат видео**. Доступны обычный и изогнутый экран, панорамы 180° и 360° с равнопромежуточной развёрткой, горизонтальные и вертикальные стереопары (SBS и OU). Выбери полную или половинную упаковку и при необходимости поменяй ракурсы местами.
+- Автоматический режим учитывает метаданные Media3 и метки в доступном имени файла. Ручной выбор сохраняется для каждого файла библиотеки или раздачи на шлеме. «Сбросить на авто» удаляет его. Для комнат и временных источников выбор действует в текущем сеансе.
+- Установи **Touch-VR-1.12.0-002.apk** поверх 001. Используется прежний тестовый сертификат Touch. Обновлять сервер, телефон или ТВ не требуется.
+- Поддержка зависит от расширений OpenXR. Произвольные сетки VR180, FishEye и кубическая проекция пока не поддерживаются. Проверки CI охватывают геометрию, распознавание форматов, меню и Android-плеер. Пространственный вывод, глубину, управление и HDR предстоит проверить на физическом Quest.
+- [Инструкция](https://github.com/onedering/torsher-touch/blob/vr-v1.12.0-002/docs/vr/README.md)
+
+### English
+
+- In Cinema, open **Screen → Video format**. Choose a flat or curved screen, an equirectangular 180° or 360° panorama, or a side-by-side or over/under stereo pair. Select full or half packing and swap eyes if depth appears reversed.
+- Auto uses Media3 metadata and available filename markers. Manual choices stay on the headset for each library or torrent file. Reset to automatic clears the override. Room and temporary source choices last for the current session.
+- Install **Touch-VR-1.12.0-002.apk** over 001. This GitHub build keeps the existing Touch test signing certificate. No server, phone or TV update is required.
+- Available modes depend on OpenXR extensions. Custom VR180 meshes, fisheye and cube maps are unsupported. CI covers geometry, detection, controls and Android playback. Spatial output, depth, input and HDR still require physical Quest testing.
+- [Guide](https://github.com/onedering/torsher-touch/blob/vr-v1.12.0-002/docs/vr/README.md#english)
+
 ## [1.12.0-002-beta3](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta3) · 25 декабря 2026
 
 ### Русский

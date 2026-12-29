@@ -9,4 +9,24 @@
     <string name="vr_screen_enlarge">Увеличить экран</string>
     <string name="vr_recenter">Передо мной</string>
     <string name="vr_scale_percent">%1$d%%</string>
+    <string name="vr_video_format">Формат видео</string>
+    <string name="vr_back_to_screen">Назад к настройкам экрана</string>
+    <string name="vr_format_summary">%1$s · %2$s</string>
+    <string name="vr_projection">Проекция</string>
+    <string name="vr_projection_flat">Плоский экран</string>
+    <string name="vr_projection_curved">Изогнутый экран</string>
+    <string name="vr_projection_180">Панорама 180°</string>
+    <string name="vr_projection_360">Панорама 360°</string>
+    <string name="vr_stereo">Стереопара</string>
+    <string name="vr_stereo_mono">Моно</string>
+    <string name="vr_stereo_sbs">Горизонтальная (SBS)</string>
+    <string name="vr_stereo_ou">Вертикальная (OU)</string>
+    <string name="vr_packing">Упаковка стереопары</string>
+    <string name="vr_packing_half">Половинная</string>
+    <string name="vr_packing_full">Полная</string>
+    <string name="vr_swap_eyes">Поменять ракурсы местами</string>
+    <string name="vr_swap_on">Вкл.</string>
+    <string name="vr_swap_off">Выкл.</string>
+    <string name="vr_format_auto">Авто</string>
+    <string name="vr_format_reset">Сбросить на авто</string>
 </resources>

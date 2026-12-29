@@ -1,3 +1,4 @@
+#include "geometry.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -39,7 +40,16 @@ constexpr auto kPoseValid =
 constexpr auto kPoseTracked =
     kPoseValid | XR_SPACE_LOCATION_POSITION_TRACKED_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
 
+constexpr float kPi = 3.14159265358979323846f;
+enum class Projection { Flat, Curved, HalfSphere, Sphere };
+
 struct Settings {
+    Projection projection = Projection::Flat;
+    int stereo = 0;
+    bool full = false;
+    bool swap = false;
+    int width = kWidth;
+    int height = kHeight;
     float aspect = kPanelAspect;
     float scale = 1.0f;
     bool recenter = true;
@@ -154,9 +164,16 @@ struct Hit {
     }
 };
 
-std::optional<Hit> intersect(XrPosef ray, XrPosef panel, XrExtent2Df size) {
+std::optional<Hit> intersect(XrPosef ray, XrPosef panel, XrExtent2Df size, bool curved) {
     const auto localRay = compose(inverse(panel), ray);
     const auto direction = rotate(localRay.orientation, {0, 0, -1});
+    if (curved) {
+        const auto p = localRay.position;
+        Hit hit{};
+        if (!touchvr::intersectCurve(p.x, p.y, p.z, direction.x, direction.y, direction.z,
+                                     size.width, size.height, kPanelDistance, hit.x, hit.y)) return {};
+        return hit;
+    }
     if (direction.z >= -0.0001f || localRay.position.z <= 0) return {};
     const auto point = localRay.position + direction * (-localRay.position.z / direction.z);
     return Hit{0.5f + point.x / size.width, 0.5f - point.y / size.height};
@@ -203,11 +220,12 @@ public:
         if (!env->ExceptionCheck()) pointerMethod = env->GetMethodID(cls, "pointer", "(IFF)V");
         if (!env->ExceptionCheck()) backMethod = env->GetMethodID(cls, "back", "()V");
         if (!env->ExceptionCheck()) scaleMethod = env->GetMethodID(cls, "scaleChanged", "(F)V");
+        if (!env->ExceptionCheck()) capabilitiesMethod = env->GetMethodID(cls, "capabilities", "(ZZZ)V");
         env->DeleteLocalRef(cls);
     }
 
     bool valid() const {
-        return failureMethod && surfacesMethod && pointerMethod && backMethod && scaleMethod;
+        return failureMethod && surfacesMethod && pointerMethod && backMethod && scaleMethod && capabilitiesMethod;
     }
 
     bool surfaces(jobject video, jobject ui) const {
@@ -223,6 +241,11 @@ public:
     void back() const {
         env->CallVoidMethod(owner, backMethod);
         completed("back");
+    }
+
+    void capabilities(bool stereo, bool panorama, bool curve) const {
+        env->CallVoidMethod(owner, capabilitiesMethod, stereo, panorama, curve);
+        completed("capabilities");
     }
 
     void scaleChanged(float scale) const {
@@ -253,6 +276,7 @@ private:
     jmethodID surfacesMethod = nullptr;
     jmethodID pointerMethod = nullptr;
     jmethodID backMethod = nullptr;
+    jmethodID capabilitiesMethod = nullptr;
     jmethodID scaleMethod = nullptr;
     jmethodID failureMethod = nullptr;
 };
@@ -375,6 +399,8 @@ private:
             optional(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
             optional(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME);
         }
+        canPanorama = optional(XR_KHR_COMPOSITION_LAYER_EQUIRECT2_EXTENSION_NAME);
+        canCurve = optional(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
         touchPlusEnabled = optional(XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME);
         touchProEnabled = optional(XR_FB_TOUCH_CONTROLLER_PRO_EXTENSION_NAME);
 
@@ -384,7 +410,7 @@ private:
         XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
         info.next = &androidInfo;
         std::snprintf(info.applicationInfo.applicationName, XR_MAX_APPLICATION_NAME_SIZE, "Torsher Touch VR");
-        info.applicationInfo.applicationVersion = 1;
+        info.applicationInfo.applicationVersion = 2;
         info.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
         info.enabledExtensionCount = static_cast<uint32_t>(enabled.size());
         info.enabledExtensionNames = enabled.data();
@@ -408,6 +434,9 @@ private:
             throw std::runtime_error("OpenXR system cannot compose the cinema surfaces");
         }
 
+        // Two video layers, shared controls and cursor need four compositor slots.
+        canStereo = properties.graphicsProperties.maxLayerCount >= 4;
+        java.capabilities(canStereo, canPanorama, canCurve);
         XrGraphicsRequirementsOpenGLESKHR requirements{XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR};
         const auto getRequirements = load<PFN_xrGetOpenGLESGraphicsRequirementsKHR>(
             instance, "xrGetOpenGLESGraphicsRequirementsKHR");
@@ -751,6 +780,12 @@ private:
             }
             pendingOriginChange.reset();
         }
+        const bool nextCurve = canCurve && configuration.projection == Projection::Curved;
+        const bool nextPanorama = canPanorama && (configuration.projection == Projection::HalfSphere ||
+                                                 configuration.projection == Projection::Sphere);
+        if (nextCurve != curved || nextPanorama != panorama) clearInput();
+        curved = nextCurve;
+        panorama = nextPanorama;
         if (configuredScale != configuration.scale) {
             configuredScale = panelScale = configuration.scale;
             if (grab) grab->startScale = panelScale;
@@ -865,7 +900,7 @@ private:
         }
         const auto currentSize = panelSize();
         for (auto& device : input) {
-            if (device.aim) device.hit = intersect(*device.aim, panel, currentSize);
+            if (device.aim) device.hit = intersect(*device.aim, panel, currentSize, curved);
         }
 
         if (inputReady) {
@@ -881,7 +916,7 @@ private:
             constexpr std::array order{1, 0, 3, 2};
             for (auto i : order) {
                 if (!input[i].aim) continue;
-                const auto hit = intersect(*input[i].aim, panel, panelSize());
+                const auto hit = intersect(*input[i].aim, panel, panelSize(), curved);
                 if (inside(hit)) {
                     cursor = hit;
                     break;
@@ -911,7 +946,7 @@ private:
                 grab.reset();
             } else {
                 panel = compose(*device.grip, grab->relativePose);
-                panelScale = std::clamp(panelScale * std::exp(device.scale * seconds), kMinScale, kMaxScale);
+                if (!panorama) panelScale = std::clamp(panelScale * std::exp(device.scale * seconds), kMinScale, kMaxScale);
             }
             return;
         }
@@ -967,6 +1002,37 @@ private:
         return layer;
     }
 
+    XrPosef cylinderCenter() const {
+        return compose(panel, {{0, 0, 0, 1}, {0, 0, kPanelDistance}});
+    }
+
+    XrCompositionLayerCylinderKHR cylinder(const XrCompositionLayerQuad& source) const {
+        XrCompositionLayerCylinderKHR layer{XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR};
+        layer.layerFlags = source.layerFlags;
+        layer.space = source.space;
+        layer.eyeVisibility = source.eyeVisibility;
+        layer.subImage = source.subImage;
+        layer.pose = cylinderCenter();
+        layer.radius = kPanelDistance;
+        layer.centralAngle = source.size.width / layer.radius;
+        layer.aspectRatio = source.size.width / source.size.height;
+        return layer;
+    }
+
+    XrPosef cursorPose(Hit hit, XrExtent2Df size) const {
+        const float x = (hit.x - 0.5f) * size.width;
+        const float y = (0.5f - hit.y) * size.height;
+        XrPosef offset = kIdentity;
+        offset.position = {x, y, 0.001f};
+        if (curved) {
+            const float angle = x / kPanelDistance;
+            offset.orientation = {0, -std::sin(angle / 2), 0, std::cos(angle / 2)};
+            offset.position = {std::sin(angle) * (kPanelDistance - 0.001f), y,
+                               kPanelDistance - std::cos(angle) * (kPanelDistance - 0.001f)};
+        }
+        return compose(panel, offset);
+    }
+
     void frame() {
         XrFrameWaitInfo wait{XR_TYPE_FRAME_WAIT_INFO};
         XrFrameState state{XR_TYPE_FRAME_STATE};
@@ -974,13 +1040,18 @@ private:
         XrFrameBeginInfo begin{XR_TYPE_FRAME_BEGIN_INFO};
         check(xrBeginFrame(session, &begin), "xrBeginFrame");
 
-        std::array<XrCompositionLayerQuad, 3> layers;
-        std::array<const XrCompositionLayerBaseHeader*, 3> headers;
+        // Keep all layer storage alive until xrEndFrame. Both eyes share a single decoder.
+        std::array<XrCompositionLayerQuad, 4> quads;
+        std::array<XrCompositionLayerCylinderKHR, 3> cylinders;
+        std::array<XrCompositionLayerEquirect2KHR, 2> spheres;
+        std::array<const XrCompositionLayerBaseHeader*, 4> headers;
         uint32_t count = 0;
-        const auto push = [&](XrCompositionLayerQuad layer) {
-            layers[count] = layer;
-            headers[count] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layers[count]);
-            ++count;
+        const auto push = [&](const auto& layer) {
+            headers[count++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer);
+        };
+        const auto screen = [&](const XrCompositionLayerQuad& layer) {
+            if (curved) push(cylinders[count] = cylinder(layer));
+            else push(quads[count] = layer);
         };
         XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};
         end.displayTime = state.predictedDisplayTime;
@@ -995,18 +1066,44 @@ private:
                 if (panelPlaced) {
                     const auto size = panelSize();
                     if (configuration.videoVisible) {
-                        const float width = std::min(size.width, size.height * configuration.aspect);
-                        const XrExtent2Df videoSize{width, width / configuration.aspect};
-                        push(quad(videoSwapchain, kWidth, kHeight, panel, videoSize, 0));
+                        const int stereo = canStereo ? configuration.stereo : 0;
+                        const float aspect = touchvr::eyeAspect(configuration.aspect, stereo, configuration.full);
+                        const float width = std::min(size.width, size.height * aspect);
+                        for (int eye = 0; eye < (stereo ? 2 : 1); ++eye) {
+                            const auto rect = touchvr::crop(configuration.width, configuration.height,
+                                                            stereo, configuration.swap, eye);
+                            const auto visibility = stereo == 0 ? XR_EYE_VISIBILITY_BOTH :
+                                (eye == 0 ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT);
+                            const XrSwapchainSubImage image{videoSwapchain,
+                                {{rect.x, rect.y}, {rect.width, rect.height}}, 0};
+                            if (panorama) {
+                                auto& sphere = spheres[eye];
+                                sphere = {XR_TYPE_COMPOSITION_LAYER_EQUIRECT2_KHR};
+                                sphere.space = localSpace;
+                                sphere.eyeVisibility = visibility;
+                                sphere.subImage = image;
+                                sphere.pose = cylinderCenter();
+                                sphere.radius = 0; // Infinite distance. Only head rotation changes the view.
+                                sphere.centralHorizontalAngle =
+                                    configuration.projection == Projection::HalfSphere ? kPi : 2 * kPi;
+                                sphere.upperVerticalAngle = kPi / 2;
+                                sphere.lowerVerticalAngle = -kPi / 2;
+                                push(sphere);
+                            } else {
+                                auto video = quad(videoSwapchain, rect.width, rect.height, panel,
+                                                  {width, width / aspect}, 0);
+                                video.eyeVisibility = visibility;
+                                video.subImage = image;
+                                screen(video);
+                            }
+                        }
                     }
                     const auto alpha = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-                    push(quad(uiSwapchain, kWidth, kHeight, panel, size, alpha));
+                    screen(quad(uiSwapchain, kWidth, kHeight, panel, size, alpha));
                     if (cursor) {
-                        XrPosef offset = kIdentity;
-                        offset.position = {(cursor->x - 0.5f) * size.width,
-                                           (0.5f - cursor->y) * size.height, 0.001f};
-                        push(quad(cursorSwapchain, kCursorPixels, kCursorPixels, compose(panel, offset),
-                                  {0.025f, 0.025f}, alpha));
+                        quads[count] = quad(cursorSwapchain, kCursorPixels, kCursorPixels,
+                                            cursorPose(*cursor, size), {0.025f, 0.025f}, alpha);
+                        push(quads[count]);
                     }
                 }
             }
@@ -1044,6 +1141,11 @@ private:
     bool touchPlusEnabled = false;
     bool touchProEnabled = false;
     bool handAimEnabled = false;
+    bool canStereo = false;
+    bool canPanorama = false;
+    bool canCurve = false;
+    bool curved = false;
+    bool panorama = false;
     bool focused = false;
     bool running = false;
     bool hasStarted = false;
@@ -1119,7 +1221,9 @@ Java_app_torsher_androidtv_VrSession_stop(JNIEnv* env, jobject owner) {
 
 extern "C" JNIEXPORT void JNICALL
 Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloat aspect, jfloat scale,
-                                              jboolean recenter, jboolean videoVisible) {
+                                              jboolean recenter, jboolean videoVisible,
+                                              jint projection, jint stereo, jboolean full, jboolean swap,
+                                              jint width, jint height) {
     try {
         const auto commands = requestFor(env, owner);
         if (!commands) return;
@@ -1129,6 +1233,13 @@ Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloa
         if (std::isfinite(scale) && scale > 0) settings.scale = std::clamp(scale, kMinScale, kMaxScale);
         settings.recenter = settings.recenter || recenter == JNI_TRUE;
         settings.videoVisible = videoVisible == JNI_TRUE;
+        settings.projection = static_cast<Projection>(std::clamp<int>(projection, 0, 3));
+        settings.stereo = std::clamp<int>(stereo, 0, 2);
+        settings.full = full == JNI_TRUE;
+        settings.swap = swap == JNI_TRUE;
+        // The Android producer sets the buffer dimensions and may change them on HLS switches.
+        settings.width = width > 1 ? width : kWidth;
+        settings.height = height > 1 ? height : kHeight;
     } catch (const std::exception& error) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "%s", error.what());
     }

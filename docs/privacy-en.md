@@ -16,6 +16,8 @@ Choose a server you trust and use an `https://` address. HTTP sends passwords, f
 
 **Touch VR cinema** uses OpenXR on the headset to position the screen and respond to input. When hand tracking is available, Touch VR receives joint positions, pointing direction and pinch state. Touch VR does not store or upload this tracking data. You can also use the controllers.
 
+Touch VR keeps projection and stereo preferences on the headset, keyed by a hash of the server address, local account and file identifier. These preferences contain no title or stream URL. Reset to automatic removes the override for the current file.
+
 **HyperHDR lighting in Touch TV** is off by default. When enabled, Touch TV sends downscaled video frames without audio during playback to the private IPv4 address you enter over unencrypted TCP. Use a trusted network and receiver. Touch TV does not store the frames. The connection test reads the HyperHDR version and status without sending video. The TV stores the address and switch for all accounts. To remove the address, turn off sharing, clear the field and select Save.
 
 - **Ratings import.** The original CSV file and Kinopoisk identifiers stay on your device. When you submit entries for matching, the server receives each title, year, type and rating. It may query TMDB to find matches. Closing the window leaves the job on your server. You can cancel matching before confirming the import into your profile.

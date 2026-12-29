@@ -9,4 +9,24 @@
     <string name="vr_screen_enlarge">Make screen larger</string>
     <string name="vr_recenter">Center in front of me</string>
     <string name="vr_scale_percent">%1$d%%</string>
+    <string name="vr_video_format">Video format</string>
+    <string name="vr_back_to_screen">Back to screen controls</string>
+    <string name="vr_format_summary">%1$s · %2$s</string>
+    <string name="vr_projection">Projection</string>
+    <string name="vr_projection_flat">Flat screen</string>
+    <string name="vr_projection_curved">Curved screen</string>
+    <string name="vr_projection_180">180° panorama</string>
+    <string name="vr_projection_360">360° panorama</string>
+    <string name="vr_stereo">Stereo layout</string>
+    <string name="vr_stereo_mono">Mono</string>
+    <string name="vr_stereo_sbs">Side by side (SBS)</string>
+    <string name="vr_stereo_ou">Over/under (OU)</string>
+    <string name="vr_packing">Stereo packing</string>
+    <string name="vr_packing_half">Half</string>
+    <string name="vr_packing_full">Full</string>
+    <string name="vr_swap_eyes">Swap left and right eyes</string>
+    <string name="vr_swap_on">On</string>
+    <string name="vr_swap_off">Off</string>
+    <string name="vr_format_auto">Auto</string>
+    <string name="vr_format_reset">Reset to automatic</string>
 </resources>

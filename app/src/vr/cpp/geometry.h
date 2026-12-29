@@ -1,0 +1,71 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+namespace touchvr {
+
+struct Crop {
+    int x, y, width, height;
+};
+
+// Stereo order is left/right for side-by-side and top/bottom for over-under.
+inline Crop crop(int width, int height, int stereo, bool swap, int eye) {
+    const bool second = (eye == 1) != swap;
+    if (stereo == 1) {
+        const int half = width / 2;
+        return second ? Crop{half, 0, width - half, height} : Crop{0, 0, half, height};
+    }
+    if (stereo == 2) {
+        const int half = height / 2;
+        return second ? Crop{0, half, width, height - half} : Crop{0, 0, width, half};
+    }
+    return {0, 0, width, height};
+}
+
+inline float eyeAspect(float packedAspect, int stereo, bool full) {
+    if (!full) return packedAspect;
+    if (stereo == 1) return packedAspect / 2;
+    if (stereo == 2) return packedAspect * 2;
+    return packedAspect;
+}
+
+// The cylinder is tangent at the screen center, with axis parallel to +Y.
+// Its centerline is z = radius and width is measured along the arc.
+inline bool intersectCurve(float ox, float oy, float oz, float dx, float dy, float dz,
+                           float width, float height, float radius, float& u, float& v) {
+    if (!(width > 0 && height > 0 && radius > 0)) return false;
+
+    const double x = ox;
+    const double z = static_cast<double>(oz) - radius;
+    const double vx = dx;
+    const double vz = dz;
+    const double a = vx * vx + vz * vz;
+    const double b = x * vx + z * vz;
+    const double c = x * x + z * z - static_cast<double>(radius) * radius;
+    const double discriminant = b * b - a * c;
+    if (!(a > 0 && discriminant >= 0)) return false;
+
+    const double root = std::sqrt(discriminant);
+    const double near = (-b - root) / a;
+    const double far = (-b + root) / a;
+    const auto hit = [&](double distance) {
+        if (!(distance > 0)) return false;
+        const double hitX = x + vx * distance;
+        const double hitY = oy + dy * distance;
+        const double hitZ = z + vz * distance;
+        const double arc = radius * std::atan2(hitX, -hitZ);
+        const double horizontal = 0.5 + arc / width;
+        const double vertical = 0.5 - hitY / height;
+        // Vertices sent to the renderer use float coordinates.
+        constexpr double tolerance = 1e-6;
+        if (!(horizontal >= -tolerance && horizontal <= 1 + tolerance &&
+              vertical >= -tolerance && vertical <= 1 + tolerance)) return false;
+        u = static_cast<float>(std::clamp(horizontal, 0.0, 1.0));
+        v = static_cast<float>(std::clamp(vertical, 0.0, 1.0));
+        return true;
+    };
+    return hit(near) || hit(far);
+}
+
+}  // namespace touchvr

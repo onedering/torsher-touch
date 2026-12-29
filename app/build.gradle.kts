@@ -149,8 +149,8 @@ val noticeFile = rootProject.layout.projectDirectory.file("PRIVACY.md")
 val englishNoticeFile = rootProject.layout.projectDirectory.file("docs/privacy-en.md")
 androidComponents.onVariants { variant ->
     if (variant.name == "vr") variant.outputs.forEach {
-        it.versionName.set("1.12.0-001")
-        it.versionCode.set(1)
+        it.versionName.set("1.12.0-002")
+        it.versionCode.set(2)
     }
     val bundle = tasks.register<BundleNotice>("bundle${variant.name.replaceFirstChar { it.uppercase() }}Notice") {
         notice.set(noticeFile)

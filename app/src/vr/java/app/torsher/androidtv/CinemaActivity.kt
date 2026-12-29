@@ -113,8 +113,18 @@ class CinemaActivity : ComponentActivity() {
         controls.postDelayed({ if (!attached && !closing) failed() }, 12_000)
     }
 
-    internal fun adjust(aspect: Float, size: Float, recenter: Boolean, visible: Boolean) {
-        if (!closing) session?.configure(aspect, size, recenter, visible)
+    internal fun adjust(
+        aspect: Float, size: Float, recenter: Boolean, visible: Boolean,
+        format: VrFormat, width: Int, height: Int,
+    ) {
+        if (!closing) session?.configure(
+            aspect, size, recenter, visible, format.projection.nativeCode, format.stereo.nativeCode,
+            format.packing == VrPacking.Full, format.swapEyes, width, height,
+        )
+    }
+
+    internal fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean) {
+        owner?.capabilities(stereo, panorama, curve)
     }
 
     internal fun surfaces(video: Surface?, ui: Surface?) {
@@ -183,7 +193,13 @@ class CinemaActivity : ComponentActivity() {
 internal class VrSession(private val cinema: CinemaActivity) {
     external fun run(activity: Activity)
     external fun stop()
-    external fun configure(aspect: Float, size: Float, recenter: Boolean, videoVisible: Boolean)
+    external fun configure(
+        aspect: Float, size: Float, recenter: Boolean, videoVisible: Boolean,
+        projection: Int, stereo: Int, full: Boolean, swap: Boolean, width: Int, height: Int,
+    )
+
+    fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean) =
+        cinema.runOnUiThread { cinema.capabilities(stereo, panorama, curve) }
 
     fun surfaces(video: Surface?, ui: Surface?) {
         val swap = FutureTask<Unit> { cinema.surfaces(video, ui) }

@@ -35,6 +35,8 @@ def verify(apk: Path):
     if 'application-debuggable' in info:
         raise ValueError('Debug build')
     with zipfile.ZipFile(apk) as archive:
+        if archive.read('assets/licenses/tucaVR-MIT.txt') != (ROOT/'app/src/vr/assets/licenses/tucaVR-MIT.txt').read_bytes():
+            raise ValueError('Missing stereo format attribution')
         for abi in ('arm64-v8a','x86_64'):
             for lib in ('torsher_vr','openxr_loader'):
                 if not archive.read(f'lib/{abi}/lib{lib}.so').startswith(b'\x7fELF'):

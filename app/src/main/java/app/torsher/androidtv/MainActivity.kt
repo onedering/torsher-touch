@@ -451,6 +451,7 @@ open class MainActivity : ComponentActivity() {
             send = { showcase?.send(it) },
             onPlaybackChanged = { running -> if (headset == null) pip.playbackChanged(running) },
             onVideoAspectChanged = { headset?.aspectChanged(it) },
+            onVideoFormat = headset?.let { it::videoFormat },
             onImmersiveVideoVisible = { headset?.frameVisible(it) },
             onActiveChanged = { active ->
                 if (active) {
@@ -695,7 +696,13 @@ open class MainActivity : ComponentActivity() {
                 ShowcaseMessage.BackUnhandled -> if (returnToNative && !playing) displayNative() else finish()
                 ShowcaseMessage.ChangeServer -> showAddress()
                 is ShowcaseMessage.KeepScreenOn -> keepScreenOn(message.on)
-                is ShowcaseMessage.Player -> player.handle(message.command)
+                is ShowcaseMessage.Player -> {
+                    val command = message.command
+                    if (command is PlayerCommand.Load) {
+                        headset?.beginSource(showcase?.view, android.net.Uri.parse(command.url).lastPathSegment.orEmpty())
+                    }
+                    player.handle(command)
+                }
             }
         }
 

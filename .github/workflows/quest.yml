@@ -24,6 +24,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28
+      - name: Check eye crops, packing and controller mapping
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror tests/vr_geometry.cpp -o "$RUNNER_TEMP/vr-geometry"
+          "$RUNNER_TEMP/vr-geometry"
       - name: Install Android native tools
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Compile Quest surfaces, verify licenses, run UI tests and lint

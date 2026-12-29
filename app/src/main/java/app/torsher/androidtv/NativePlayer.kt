@@ -51,6 +51,7 @@ internal class NativePlayer(
     private val onPlaybackChanged: (Boolean) -> Unit = {},
     private val textureProvider: () -> TextureView? = { null },
     private val onVideoAspectChanged: (Float?) -> Unit = {},
+    private val onVideoFormat: ((Int, Int, Int, ByteArray?) -> Unit)? = null,
     private val onImmersiveVideoVisible: (Boolean) -> Unit = {},
 ) {
     private var texture: TextureView? = null
@@ -479,7 +480,16 @@ internal class NativePlayer(
             publish()
         }
 
+        private fun reportVideoFormat(size: VideoSize) {
+            val report = onVideoFormat ?: return
+            val format = player?.videoFormat
+            if (size.width > 0 && size.height > 0) {
+                report(size.width, size.height, format?.stereoMode ?: Format.NO_VALUE, format?.projectionData)
+            }
+        }
+
         override fun onVideoSizeChanged(videoSize: VideoSize) {
+            reportVideoFormat(videoSize)
             if (texture != null && (aboveFullHd(videoSize.width, videoSize.height) ||
                     player?.videoFormat?.let(::preferDirectVideo) == true)) useDirectSurface()
             surface.resize(if (inPip) VideoScale.Fit else scale, videoSize)
@@ -487,6 +497,7 @@ internal class NativePlayer(
         }
 
         override fun onRenderedFirstFrame() {
+            if (onVideoFormat != null) player?.videoSize?.let(::reportVideoFormat)
             publish()
         }
 

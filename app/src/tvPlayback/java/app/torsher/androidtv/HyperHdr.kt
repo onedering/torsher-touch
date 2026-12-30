@@ -67,9 +67,16 @@ internal const val FRAME_REPLY_MS = 6_000
 internal const val TV_ORIGIN = "Torsher Touch TV"
 
 /** Ephemeral label for reconnects. A second TV using the same priority must be left alone. */
-internal class LightingLease {
+internal class LightingLease(private val clockMs: () -> Long = android.os.SystemClock::elapsedRealtime) {
     val origin = "$TV_ORIGIN #${UUID.randomUUID().toString().take(12)}"
+    private var lastFrameAt = clockMs()
     var pending = false
+        set(value) {
+            if (value) lastFrameAt = clockMs()
+            field = value
+        }
+
+    fun expired(): Boolean = pending && clockMs() - lastFrameAt >= FRAME_LEASE_MS
 
     fun owns(source: JSONObject): Boolean =
         pending && source.optString("origin").substringBefore('@') == origin
@@ -150,6 +157,7 @@ internal class HyperHdrConnection(socket: Socket, val lease: LightingLease? = nu
         val system = request("sysinfo", timeout = HANDSHAKE_TIMEOUT_MS).optJSONObject("info")?.optJSONObject("hyperhdr")
         if (system?.optString("version").isNullOrBlank()) throw IOException("Missing HyperHDR version")
         val sources = request("serverinfo", timeout = HANDSHAKE_TIMEOUT_MS).getJSONObject("info").getJSONArray("priorities")
+        sent = false
         for (i in 0 until sources.length()) {
             val source = sources.getJSONObject(i)
             if (source.optInt("priority") == PRIORITY && source.optBoolean("active")) {
@@ -157,10 +165,17 @@ internal class HyperHdrConnection(socket: Socket, val lease: LightingLease? = nu
                 sent = true
             }
         }
+        if (!sent) lease?.pending = false
+    }
+
+    // Another source may have claimed this priority while the decoder was idle for a minute.
+    fun verifyAfterStall() {
+        if (lease?.expired() == true) handshake()
     }
 
     fun image(rgb: ByteArray) {
         require(rgb.size == HDR_WIDTH * HDR_HEIGHT * 3)
+        verifyAfterStall()
         // The receiver may have accepted the image even if the acknowledgement is lost.
         sent = true
         lease?.pending = true
@@ -171,6 +186,7 @@ internal class HyperHdrConnection(socket: Socket, val lease: LightingLease? = nu
     }
 
     fun clear() {
+        verifyAfterStall()
         if (!sent || lease?.pending == false) return
         request("clear", JSONObject().put("priority", PRIORITY))
         sent = false
@@ -226,11 +242,13 @@ internal class LightingTransport(
                     registered = true
                     socket.soTimeout = READ_SLICE_MS
                     whileStreaming({
-                        flat.clear()
+                        json.verifyAfterStall()
+                        if (json.lease?.pending != false) flat.clear()
                         json.lease?.pending = false
                     }) {
                         currentCoroutineContext().ensureActive()
                         run(true) { frame ->
+                            json.verifyAfterStall()
                             json.lease?.pending = true
                             flat.image(frame)
                         }

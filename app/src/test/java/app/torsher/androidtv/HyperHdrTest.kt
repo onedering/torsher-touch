@@ -311,6 +311,46 @@ class HyperHdrTest {
         assertFalse(lease.pending)
     }
 
+    @Test fun longStallChecksPriorityAgainBeforeSendingOrClearing() {
+        val occupied = server.replace("[]", """[{"priority":150,"active":true,"origin":"Other TV"}]""")
+        for (resume in listOf(true, false)) {
+            var now = 100L
+            val lease = LightingLease { now }
+            val peer = Peer(sys, server, imageReply(3), sys.replace(":1,", ":4,"), occupied.replace(":2,", ":5,"))
+            val client = HyperHdrConnection(peer, lease)
+            val frame = ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)
+            client.handshake()
+            client.image(frame)
+            now += 59_999
+            assertFalse(lease.expired())
+            now++
+            assertTrue(lease.expired())
+            assertThrows(IOException::class.java) { if (resume) client.image(frame) else client.clear() }
+            assertEquals(listOf("sysinfo", "serverinfo", "image", "sysinfo", "serverinfo"),
+                peer.messages().map { it.getString("command") })
+        }
+    }
+
+    @Test fun readSlicesKeepTheSocketAliveUnlessPlaybackWasCancelled() {
+        val active = kotlinx.coroutines.Job()
+        val socket = object : Socket() {
+            override fun getSoTimeout() = 250
+            override fun getInputStream() = object : java.io.ByteArrayInputStream(byteArrayOf(42)) {
+                var calls = 0
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    if (calls++ != 1) throw java.net.SocketTimeoutException()
+                    return super.read(buffer, offset, length)
+                }
+            }
+        }
+        val stream = socket.lightingInput(active, FRAME_REPLY_MS)
+        val data = ByteArray(1)
+        assertEquals(1, stream.read(data, 0, 1))
+        assertEquals(42, data[0].toInt())
+        active.cancel()
+        assertThrows(java.net.SocketTimeoutException::class.java) { stream.read(data, 0, 1) }
+    }
+
     @Test fun cancellationReleasesSourceEvenWhenNoNewFramesArrive() = runBlocking {
         val lease = LightingLease()
         val peer = Peer(sys, server, imageReply(3), """{"success":true,"command":"clear","tan":4}""")

@@ -15,7 +15,9 @@ internal class HyperHdrFlat(
     private val input: InputStream,
     private val output: OutputStream,
     private val replyTimeoutMs: Int,
+    origin: String = TV_ORIGIN,
 ) {
+    private val originBytes = origin.encodeToByteArray()
     private val request = ByteBuffer.allocate(RGB_BYTES + 128).order(ByteOrder.LITTLE_ENDIAN)
     private val reply = ByteBuffer.allocate(MAX_REPLY_BYTES).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -23,8 +25,8 @@ internal class HyperHdrFlat(
         val register = table(2)
         putOffset(register + 4, position())
         putInt(register + 8, PRIORITY)
-        putInt(ORIGIN.size)
-        put(ORIGIN)
+        putInt(originBytes.size)
+        put(originBytes)
         put(0) // FlatBuffers strings have an extra NUL after the contents.
         alignToWord()
         register
@@ -147,6 +149,5 @@ internal class HyperHdrFlat(
         const val CLEAR = 3
         const val REGISTER = 4
         const val RAW_IMAGE = 1
-        val ORIGIN = "Torsher Touch TV".encodeToByteArray()
     }
 }

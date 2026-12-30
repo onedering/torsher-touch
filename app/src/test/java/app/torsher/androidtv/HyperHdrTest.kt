@@ -3,6 +3,7 @@ package app.torsher.androidtv
 import android.util.Base64
 import android.view.PixelCopy
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -229,7 +230,7 @@ class HyperHdrTest {
         val image = peer.messages().last()
         assertEquals("image", image.getString("command"))
         assertEquals(150, image.getInt("priority"))
-        assertEquals(4500, image.getInt("duration"))
+        assertEquals(60_000, image.getInt("duration"))
         assertEquals("rgb", image.getString("format"))
         assertEquals(48, image.getInt("imagewidth"))
         assertEquals(27, image.getInt("imageheight"))
@@ -249,7 +250,7 @@ class HyperHdrTest {
 
         var sentAt = 0
         var expiresAt = 0
-        for ((index, gap) in listOf(0, 1500, 1800, 3820).withIndex()) {
+        for ((index, gap) in listOf(0, 3820, 5250, 59_999).withIndex()) {
             sentAt += gap
             if (index > 0) {
                 assertTrue("Priority 150 expired during a ${gap} ms frame gap", sentAt < expiresAt)
@@ -267,7 +268,66 @@ class HyperHdrTest {
             listOf("sysinfo", "serverinfo", "image", "image", "image", "image"),
             peer.messages().map { it.getString("command") },
         )
-        assertEquals(4500, expiresAt - sentAt)
+        assertEquals(60_000, expiresAt - sentAt)
+    }
+
+    @Test fun bufferingIsDifferentFromPauseExitAndFocusLoss() {
+        val none = Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        assertTrue(isTemporaryBuffering(Player.STATE_BUFFERING, true, none))
+        assertFalse(isTemporaryBuffering(Player.STATE_BUFFERING, false, none))
+        assertFalse(isTemporaryBuffering(Player.STATE_BUFFERING, true,
+            Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS))
+        assertFalse(isTemporaryBuffering(Player.STATE_ENDED, true, none))
+        assertFalse(isTemporaryBuffering(Player.STATE_IDLE, true, none))
+    }
+
+    @Test fun interruptedDeliveryKeepsLeaseAndOnlyTheSameSourceCanResumeIt() = runBlocking {
+        val lease = LightingLease()
+        val frame = ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)
+        val first = Peer(sys, server, imageReply(3))
+        val client = HyperHdrConnection(first, lease)
+        client.handshake()
+        try {
+            whileStreaming(client::clear) {
+                client.image(frame)
+                throw IOException("lost connection")
+            }
+        } catch (_: IOException) {
+            // The Pi can still have an active source even after the socket has gone.
+        }
+        assertEquals(listOf("sysinfo", "serverinfo", "image"), first.messages().map { it.getString("command") })
+        val label = first.messages().last().getString("origin")
+        val occupied = server.replace("[]",
+            """[{"priority":150,"active":true,"origin":"$label@::ffff:192.168.1.25"}]""")
+        val other = Peer(sys, occupied)
+        assertThrows(IOException::class.java) { HyperHdrConnection(other, LightingLease()).handshake() }
+        val foreign = Peer(sys, occupied.replace(label, "$label-other"))
+        assertThrows(IOException::class.java) { HyperHdrConnection(foreign, lease).handshake() }
+        val second = Peer(sys, occupied, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
+        val resumed = HyperHdrConnection(second, lease)
+        resumed.handshake()
+        whileStreaming(resumed::clear) { resumed.image(frame) }
+        assertEquals(listOf("sysinfo", "serverinfo", "image", "clear"), second.messages().map { it.getString("command") })
+        assertFalse(lease.pending)
+    }
+
+    @Test fun cancellationReleasesSourceEvenWhenNoNewFramesArrive() = runBlocking {
+        val lease = LightingLease()
+        val peer = Peer(sys, server, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
+        val client = HyperHdrConnection(peer, lease)
+        client.handshake()
+        val ready = CompletableDeferred<Unit>()
+        val stream = launch {
+            whileStreaming(client::clear) {
+                client.image(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3))
+                ready.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        withTimeout(3000) { ready.await() }
+        stream.cancelAndJoin()
+        assertFalse(lease.pending)
+        assertEquals("clear", peer.messages().last().getString("command"))
     }
 
     @Test fun sendsOneClearForItsPriorityOnPause() {

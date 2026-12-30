@@ -14,6 +14,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -35,6 +36,7 @@ internal class HyperHdrSync(
     private val player: () -> NativePlayer,
 ) {
     private val session = Mutex()
+    private val lease = LightingLease()
     private var running: Job? = null
     private var playing = false
     private var foreground = false
@@ -117,7 +119,7 @@ internal class HyperHdrSync(
             }
 
             while (currentCoroutineContext().isActive) {
-                withHyperHdr(settings.host) { receiver ->
+                withHyperHdr(settings.host, lease) { receiver ->
                     transport.stream(receiver) { flat, send ->
                         val stats = HyperHdrStats(fast, flat)
                         streamLatestFrames(
@@ -136,6 +138,10 @@ internal class HyperHdrSync(
             }
         } finally {
             copyThread?.quitSafely()
+            // Cancellation can land during reconnect backoff with no open socket to clear.
+            if (lease.pending) withContext(NonCancellable) {
+                withHyperHdr(settings.host, lease) { /* handshake only reclaims this TV's own input */ }
+            }
         }
     }
 }

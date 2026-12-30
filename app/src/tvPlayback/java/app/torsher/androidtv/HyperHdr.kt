@@ -4,6 +4,11 @@ import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
 import java.io.EOFException
+import java.io.FilterInputStream
+import java.net.SocketTimeoutException
+import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -56,8 +61,50 @@ internal fun isHyperHdrHost(host: String): Boolean {
 internal const val HDR_WIDTH = 48
 internal const val HDR_HEIGHT = 27
 internal const val PRIORITY = 150
-// Real TV decoders can leave gaps of up to 3.8 s. Pause still clears immediately.
-internal const val FRAME_LEASE_MS = 4500
+// Includes decoder backoff and stalls on Wi-Fi. Never refresh the timer with a stale frame.
+internal const val FRAME_LEASE_MS = 60_000
+internal const val FRAME_REPLY_MS = 6_000
+internal const val TV_ORIGIN = "Torsher Touch TV"
+
+/** Ephemeral label for reconnects. A second TV using the same priority must be left alone. */
+internal class LightingLease {
+    val origin = "$TV_ORIGIN #${UUID.randomUUID().toString().take(12)}"
+    var pending = false
+
+    fun owns(source: JSONObject): Boolean =
+        pending && source.optString("origin").substringBefore('@') == origin
+}
+
+/** Release on intentional stop, but let the receiver hold the last frame during a transport failure. */
+internal suspend fun <T> whileStreaming(clear: () -> Unit, stream: suspend () -> T): T {
+    var failed = false
+    try {
+        return stream()
+    } catch (e: IOException) {
+        failed = true
+        throw e
+    } catch (e: JSONException) {
+        failed = true
+        throw e
+    } finally {
+        if (!failed || !currentCoroutineContext().isActive) clear()
+    }
+}
+
+// Read in short slices so a slow frame acknowledgement cannot block a pause for six seconds.
+internal fun Socket.lightingInput(job: Job?, maxWaitMs: Int) = object : FilterInputStream(getInputStream()) {
+    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+        val deadline = System.nanoTime() + maxWaitMs * 1_000_000L
+        while (true) {
+            try {
+                return super.read(bytes, offset, length)
+            } catch (e: SocketTimeoutException) {
+                if (job?.isActive != true || soTimeout != READ_SLICE_MS || System.nanoTime() >= deadline) throw e
+            }
+        }
+    }
+}
+private const val READ_SLICE_MS = 250
 private const val TIMEOUT_MS = 1500
 private const val HANDSHAKE_TIMEOUT_MS = 3500
 
@@ -72,8 +119,8 @@ internal fun packRgb(pixels: IntArray, rgb: ByteArray) {
 }
 
 /** HyperHDR's newline-delimited JSON service. One request in flight, no frame queue. */
-internal class HyperHdrConnection(socket: Socket) {
-    private val input = socket.getInputStream().buffered()
+internal class HyperHdrConnection(socket: Socket, val lease: LightingLease? = null, job: Job? = null) {
+    private val input = socket.lightingInput(job, FRAME_REPLY_MS).buffered()
     private val output = socket.getOutputStream()
     private var transaction = 0
     private var sent = false
@@ -106,30 +153,34 @@ internal class HyperHdrConnection(socket: Socket) {
         for (i in 0 until sources.length()) {
             val source = sources.getJSONObject(i)
             if (source.optInt("priority") == PRIORITY && source.optBoolean("active")) {
-                throw IOException("HyperHDR priority occupied")
+                if (lease?.owns(source) != true) throw IOException("HyperHDR priority occupied")
+                sent = true
             }
         }
     }
 
     fun image(rgb: ByteArray) {
         require(rgb.size == HDR_WIDTH * HDR_HEIGHT * 3)
-        request("image", JSONObject()
-            .put("origin", "Torsher Touch TV").put("priority", PRIORITY).put("duration", FRAME_LEASE_MS)
-            .put("format", "rgb").put("imagewidth", HDR_WIDTH).put("imageheight", HDR_HEIGHT)
-            .put("imagedata", Base64.encodeToString(rgb, Base64.NO_WRAP)))
+        // The receiver may have accepted the image even if the acknowledgement is lost.
         sent = true
+        lease?.pending = true
+        request("image", JSONObject()
+            .put("origin", lease?.origin ?: TV_ORIGIN).put("priority", PRIORITY).put("duration", FRAME_LEASE_MS)
+            .put("format", "rgb").put("imagewidth", HDR_WIDTH).put("imageheight", HDR_HEIGHT)
+            .put("imagedata", Base64.encodeToString(rgb, Base64.NO_WRAP)), FRAME_REPLY_MS)
     }
 
     fun clear() {
-        if (!sent) return
+        if (!sent || lease?.pending == false) return
         request("clear", JSONObject().put("priority", PRIORITY))
         sent = false
+        lease?.pending = false
     }
 }
 
 internal suspend fun checkHyperHdr(host: String): Boolean = withHyperHdr(host) { }
 
-internal suspend fun withHyperHdr(host: String, send: suspend (HyperHdrConnection) -> Unit): Boolean {
+internal suspend fun withHyperHdr(host: String, lease: LightingLease? = null, send: suspend (HyperHdrConnection) -> Unit): Boolean {
     if (!isHyperHdrHost(host)) return false
     return withContext(Dispatchers.IO) {
         try {
@@ -137,15 +188,11 @@ internal suspend fun withHyperHdr(host: String, send: suspend (HyperHdrConnectio
                 socket.soTimeout = HANDSHAKE_TIMEOUT_MS
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(host, 19444), TIMEOUT_MS)
-                val receiver = HyperHdrConnection(socket)
+                val receiver = HyperHdrConnection(socket, lease, currentCoroutineContext()[Job])
                 receiver.handshake()
-                socket.soTimeout = TIMEOUT_MS
+                socket.soTimeout = READ_SLICE_MS
                 currentCoroutineContext().ensureActive()
-                try {
-                    send(receiver)
-                } finally {
-                    receiver.clear()
-                }
+                whileStreaming(receiver::clear) { send(receiver) }
             }
             true
         } catch (_: IOException) {
@@ -172,15 +219,21 @@ internal class LightingTransport(
                     socket.soTimeout = TIMEOUT_MS
                     socket.tcpNoDelay = true
                     socket.connect(InetSocketAddress(host, HYPERHDR_FLAT_PORT), TIMEOUT_MS)
-                    val flat = HyperHdrFlat(socket.getInputStream(), socket.getOutputStream(), TIMEOUT_MS)
+                    val flat = HyperHdrFlat(socket.lightingInput(currentCoroutineContext()[Job], FRAME_REPLY_MS),
+                        socket.getOutputStream(), FRAME_REPLY_MS, json.lease?.origin ?: TV_ORIGIN)
                     currentCoroutineContext().ensureActive()
                     flat.register()
                     registered = true
-                    try {
-                        currentCoroutineContext().ensureActive()
-                        run(true, flat::image)
-                    } finally {
+                    socket.soTimeout = READ_SLICE_MS
+                    whileStreaming({
                         flat.clear()
+                        json.lease?.pending = false
+                    }) {
+                        currentCoroutineContext().ensureActive()
+                        run(true) { frame ->
+                            json.lease?.pending = true
+                            flat.image(frame)
+                        }
                     }
                 }
                 return

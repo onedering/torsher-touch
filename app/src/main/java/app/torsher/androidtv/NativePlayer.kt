@@ -48,6 +48,7 @@ internal class NativePlayer(
     private val onActiveChanged: (Boolean) -> Unit,
     private val onPlaybackChanged: (Boolean) -> Unit = {},
     private val textureProvider: () -> TextureView? = { null },
+    private val holdForRebuffer: Boolean = false,
 ) {
     private var texture: TextureView? = null
     private var player: ExoPlayer? = null
@@ -400,10 +401,20 @@ internal class NativePlayer(
             publish()
         }
 
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!holdForRebuffer || player !== this@NativePlayer.player) return
+            // A manual pause while already buffering does not fire onIsPlayingChanged.
+            if (!events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED)) return
+            if (!isTemporaryBuffering(player.playbackState, player.playWhenReady, player.playbackSuppressionReason)) {
+                onPlaybackChanged(player.isPlaying)
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             // Экран держим, пока кадры идут: пауза на час отдаёт его системе
             (texture ?: surface).keepScreenOn = isPlaying
-            onPlaybackChanged(isPlaying)
+            if (!holdForRebuffer) onPlaybackChanged(isPlaying)
             if (isPlaying) {
                 state.ended = false
                 state.events += "playing"
@@ -545,3 +556,6 @@ internal fun videoSurfaceSize(
     return if (matchWidth) boxWidth to (boxWidth / video).roundToInt().coerceAtLeast(1)
     else (boxHeight * video).roundToInt().coerceAtLeast(1) to boxHeight
 }
+
+internal fun isTemporaryBuffering(state: Int, playWhenReady: Boolean, suppression: Int): Boolean =
+    state == Player.STATE_BUFFERING && playWhenReady && suppression == Player.PLAYBACK_SUPPRESSION_REASON_NONE

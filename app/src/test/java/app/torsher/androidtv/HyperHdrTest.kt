@@ -3,13 +3,18 @@ package app.torsher.androidtv
 import android.util.Base64
 import android.view.PixelCopy
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -129,6 +134,7 @@ class HyperHdrTest {
         gate.retry()
         assertEquals(0L, gate.next(frame, 20_000_000L))
         assertEquals(0L, gate.next(frame.copy(), 20_000_000L))
+        assertNull(gate.next(frame.copy(), frame.releaseNs + 1_000_000_000L))
         assertEquals(0L, gate.next(frame.copy(releaseNs = Long.MAX_VALUE), 0L))
     }
 
@@ -144,44 +150,81 @@ class HyperHdrTest {
         assertEquals(manual, HyperHdrSettings.load(context))
     }
 
-    @Test fun flatConnectionFailureFallsBackOnceAndKeepsJsonCleanup() = runBlocking {
+    private class FlatPeer : Socket() {
+        val sent = ByteArrayOutputStream()
+
+        override fun connect(endpoint: java.net.SocketAddress, timeout: Int) {
+            assertEquals(19400, (endpoint as java.net.InetSocketAddress).port)
+        }
+
+        override fun setSoTimeout(timeout: Int) = Unit
+        override fun setTcpNoDelay(on: Boolean) = Unit
+
+        override fun getInputStream(): InputStream {
+            // Register, image, then Clear acknowledgements.
+            val ok = byteArrayOf(0,0,0,24, 16,0,0,0, 0,0,10,0,8,0,0,0,0,0,4,0, 10,0,0,0, -106,0,0,0)
+            val clear = byteArrayOf(0,0,0,12, 8,0,0,0,4,0,4,0,4,0,0,0)
+            return (ok + ok + clear).inputStream()
+        }
+
+        override fun getOutputStream() = sent
+    }
+
+    @Test fun flatConnectionFailureUsesJsonDuringCooldownThenProbesFlatAgain() = runBlocking {
         var attempts = 0
-        val transport = LightingTransport("192.168.1.1", true) { attempts++; throw IOException("offline") }
-        repeat(2) {
-            val peer = Peer(sys, server, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
-            val json = HyperHdrConnection(peer)
-            json.handshake()
-            transport.stream(json) { flat, send ->
-                assertFalse(flat)
-                send(HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0))
+        var now = 0L
+        val binary = FlatPeer()
+        val transport = LightingTransport("192.168.1.1", true, clockMs = { now }) {
+            if (++attempts == 1) throw IOException("offline")
+            binary
+        }
+        val lease = LightingLease { now }
+        fun frame() = HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0)
+        val owned = server.replace("[]",
+            """[{"priority":150,"active":true,"origin":"${lease.origin}"}]""")
+        val first = Peer(sys, server, imageReply(3))
+        val json = HyperHdrConnection(first, lease)
+        json.handshake()
+        try {
+            whileStreaming(json::clear) {
+                transport.stream(json) { flat, send ->
+                    assertFalse(flat)
+                    now = 14_999L
+                    assertTrue(send(frame()))
+                    now++
+                    send(frame())
+                    fail("Expected a fresh connection for the FlatBuffers probe")
+                }
             }
-            json.clear()
-            assertEquals(listOf("sysinfo", "serverinfo", "image", "clear"),
-                peer.messages().map { it.getString("command") })
+        } catch (_: IOException) {
+            // Leave the last acknowledged frame in place while reopening the transport.
         }
         assertEquals(1, attempts)
+        assertTrue(lease.pending)
+        assertEquals(listOf("sysinfo", "serverinfo", "image"), first.messages().map { it.getString("command") })
+
+        val second = Peer(sys, owned)
+        val resumed = HyperHdrConnection(second, lease)
+        resumed.handshake()
+        transport.stream(resumed) { flat, send ->
+            assertTrue(flat)
+            assertTrue(send(frame()))
+        }
+        resumed.clear()
+        assertEquals(2, attempts)
+        assertTrue(binary.isClosed)
+        assertFalse(lease.pending)
+        assertEquals(listOf("sysinfo", "serverinfo"), second.messages().map { it.getString("command") })
     }
 
     @Test fun flatSessionUsesOnlyBinaryFramesAndClosesItsOwnSocket() = runBlocking {
-        // Reply { registered: 150 } twice, then the empty Clear acknowledgement.
-        val ok = byteArrayOf(0,0,0,24, 16,0,0,0, 0,0,10,0,8,0,0,0,0,0,4,0, 10,0,0,0, -106,0,0,0)
-        val clear = byteArrayOf(0,0,0,12, 8,0,0,0,4,0,4,0,4,0,0,0)
-        val binary = object : Socket() {
-            val sent = ByteArrayOutputStream()
-            override fun connect(endpoint: java.net.SocketAddress, timeout: Int) {
-                assertEquals(19400, (endpoint as java.net.InetSocketAddress).port)
-            }
-            override fun setSoTimeout(timeout: Int) = Unit
-            override fun setTcpNoDelay(on: Boolean) = Unit
-            override fun getInputStream() = (ok + ok + clear).inputStream()
-            override fun getOutputStream() = sent
-        }
+        val binary = FlatPeer()
         val peer = Peer(sys, server)
         val json = HyperHdrConnection(peer)
         json.handshake()
         LightingTransport("192.168.1.1", true) { binary }.stream(json) { flat, send ->
             assertTrue(flat)
-            send(HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0))
+            assertTrue(send(HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0)))
         }
         json.clear()
         assertTrue(binary.isClosed)
@@ -229,7 +272,7 @@ class HyperHdrTest {
         val image = peer.messages().last()
         assertEquals("image", image.getString("command"))
         assertEquals(150, image.getInt("priority"))
-        assertEquals(4500, image.getInt("duration"))
+        assertEquals(60_000, image.getInt("duration"))
         assertEquals("rgb", image.getString("format"))
         assertEquals(48, image.getInt("imagewidth"))
         assertEquals(27, image.getInt("imageheight"))
@@ -249,7 +292,7 @@ class HyperHdrTest {
 
         var sentAt = 0
         var expiresAt = 0
-        for ((index, gap) in listOf(0, 1500, 1800, 3820).withIndex()) {
+        for ((index, gap) in listOf(0, 3820, 5250, 59_999).withIndex()) {
             sentAt += gap
             if (index > 0) {
                 assertTrue("Priority 150 expired during a ${gap} ms frame gap", sentAt < expiresAt)
@@ -267,7 +310,159 @@ class HyperHdrTest {
             listOf("sysinfo", "serverinfo", "image", "image", "image", "image"),
             peer.messages().map { it.getString("command") },
         )
-        assertEquals(4500, expiresAt - sentAt)
+        assertEquals(60_000, expiresAt - sentAt)
+    }
+
+    @Test fun bufferingIsDifferentFromPauseExitAndFocusLoss() {
+        val none = Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        assertTrue(isTemporaryBuffering(Player.STATE_BUFFERING, true, none))
+        assertFalse(isTemporaryBuffering(Player.STATE_BUFFERING, false, none))
+        assertFalse(isTemporaryBuffering(Player.STATE_BUFFERING, true,
+            Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS))
+        assertFalse(isTemporaryBuffering(Player.STATE_ENDED, true, none))
+        assertFalse(isTemporaryBuffering(Player.STATE_IDLE, true, none))
+    }
+
+    @Test fun interruptedDeliveryKeepsLeaseAndOnlyTheSameSourceCanResumeIt() = runBlocking {
+        val lease = LightingLease()
+        val frame = ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)
+        val first = Peer(sys, server, imageReply(3))
+        val client = HyperHdrConnection(first, lease)
+        client.handshake()
+        try {
+            whileStreaming(client::clear) {
+                client.image(frame)
+                throw IOException("lost connection")
+            }
+        } catch (_: IOException) {
+            // The Pi can still have an active source even after the socket has gone.
+        }
+        assertEquals(listOf("sysinfo", "serverinfo", "image"), first.messages().map { it.getString("command") })
+        val label = first.messages().last().getString("origin")
+        val occupied = server.replace("[]",
+            """[{"priority":150,"active":true,"origin":"$label@::ffff:192.168.1.25"}]""")
+        val other = Peer(sys, occupied)
+        assertThrows(IOException::class.java) { HyperHdrConnection(other, LightingLease()).handshake() }
+        val foreign = Peer(sys, occupied.replace(label, "$label-other"))
+        assertThrows(IOException::class.java) { HyperHdrConnection(foreign, lease).handshake() }
+        val second = Peer(sys, occupied, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
+        val resumed = HyperHdrConnection(second, lease)
+        resumed.handshake()
+        whileStreaming(resumed::clear) { resumed.image(frame) }
+        assertEquals(listOf("sysinfo", "serverinfo", "image", "clear"), second.messages().map { it.getString("command") })
+        assertFalse(lease.pending)
+    }
+
+    @Test fun longStallChecksPriorityAgainBeforeSendingOrClearing() {
+        val occupied = server.replace("[]", """[{"priority":150,"active":true,"origin":"Other TV"}]""")
+        for (resume in listOf(true, false)) {
+            var now = 100L
+            val lease = LightingLease { now }
+            val peer = Peer(sys, server, imageReply(3), sys.replace(":1,", ":4,"), occupied.replace(":2,", ":5,"))
+            val client = HyperHdrConnection(peer, lease)
+            val frame = ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)
+            client.handshake()
+            client.image(frame)
+            now += 59_999
+            assertFalse(lease.expired())
+            now++
+            assertTrue(lease.expired())
+            assertThrows(IOException::class.java) { if (resume) client.image(frame) else client.clear() }
+            assertEquals(listOf("sysinfo", "serverinfo", "image", "sysinfo", "serverinfo"),
+                peer.messages().map { it.getString("command") })
+        }
+    }
+
+    @Test fun slowAcknowledgementsExtendReplyBudgetAndRepeatedTimeoutsStayBounded() {
+        var now = 0L
+        val timeout = LightingReplyTimeout()
+        val ack = object : InputStream() {
+            override fun read(): Int {
+                now += 1_800_000_000L
+                return 42
+            }
+        }
+        val exchange = LightingExchange(ack, timeout, Job()) { now }
+        assertEquals(42, exchange.request(write = {}) { exchange.input.read() })
+        assertEquals(5650, timeout.millis)
+        repeat(5) { timeout.expired() }
+        assertEquals(8000, timeout.millis)
+        repeat(20) { timeout.acknowledged(20) }
+        assertEquals(3500, timeout.millis)
+    }
+
+    @Test fun readSlicesShareOneDeadlineAcrossPartialReply() {
+        var now = 0L
+        var reads = 0
+        val job = Job()
+        val source = object : InputStream() {
+            override fun read(): Int {
+                now += 250_000_000L
+                if (++reads == 8) return 42
+                throw SocketTimeoutException()
+            }
+        }
+        val timeout = LightingReplyTimeout()
+        val exchange = LightingExchange(source, timeout, job) { now }
+        assertThrows(SocketTimeoutException::class.java) {
+            exchange.request(write = {}) {
+                assertEquals(42, exchange.input.read())
+                exchange.input.read()
+            }
+        }
+        assertEquals(3_500_000_000L, now)
+        assertEquals(7000, timeout.millis)
+    }
+
+    @Test fun cancellationDuringAnAcknowledgementDiscardsThatConnection() {
+        val job = Job()
+        val source = object : InputStream() {
+            override fun read(): Int {
+                job.cancel()
+                throw SocketTimeoutException()
+            }
+        }
+        val exchange = LightingExchange(source, LightingReplyTimeout(), job)
+        assertThrows(CancellationException::class.java) {
+            exchange.request(write = {}) { exchange.input.read() }
+        }
+        exchange.cleanup { fail("Unexpected clear on a connection with an outstanding reply") }
+    }
+
+    @Test fun frameAgedWhileOwnershipWasCheckedIsNotSent() {
+        var now = 0L
+        val lease = LightingLease { now }
+        val peer = Peer(sys, server, sys.replace(":1,", ":3,"), server.replace(":2,", ":4,"))
+        val client = HyperHdrConnection(peer, lease)
+        client.handshake()
+        lease.pending = true
+        now += 60_000
+        assertFalse(client.image(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)) {
+            assertEquals("serverinfo", peer.messages().last().getString("command"))
+            false
+        })
+        assertEquals(listOf("sysinfo", "serverinfo", "sysinfo", "serverinfo"),
+            peer.messages().map { it.getString("command") })
+        assertFalse(lease.pending)
+    }
+
+    @Test fun cancellationReleasesSourceEvenWhenNoNewFramesArrive() = runBlocking {
+        val lease = LightingLease()
+        val peer = Peer(sys, server, imageReply(3), """{"success":true,"command":"clear","tan":4}""")
+        val client = HyperHdrConnection(peer, lease)
+        client.handshake()
+        val ready = CompletableDeferred<Unit>()
+        val stream = launch {
+            whileStreaming(client::clear) {
+                client.image(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3))
+                ready.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        withTimeout(3000) { ready.await() }
+        stream.cancelAndJoin()
+        assertFalse(lease.pending)
+        assertEquals("clear", peer.messages().last().getString("command"))
     }
 
     @Test fun sendsOneClearForItsPriorityOnPause() {

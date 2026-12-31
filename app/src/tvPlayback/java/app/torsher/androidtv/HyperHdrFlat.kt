@@ -4,7 +4,6 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -12,10 +11,14 @@ internal const val HYPERHDR_FLAT_PORT = 19400
 
 /** HyperHDR 22 uses a big-endian TCP length followed by a little-endian FlatBuffer. */
 internal class HyperHdrFlat(
-    private val input: InputStream,
+    private val io: LightingExchange,
     private val output: OutputStream,
-    private val replyTimeoutMs: Int,
+    origin: String = TV_ORIGIN,
 ) {
+    constructor(input: InputStream, output: OutputStream, replyTimeoutMs: Int) :
+        this(LightingExchange(input, LightingReplyTimeout(replyTimeoutMs)), output)
+
+    private val originBytes = origin.encodeToByteArray()
     private val request = ByteBuffer.allocate(RGB_BYTES + 128).order(ByteOrder.LITTLE_ENDIAN)
     private val reply = ByteBuffer.allocate(MAX_REPLY_BYTES).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -23,8 +26,8 @@ internal class HyperHdrFlat(
         val register = table(2)
         putOffset(register + 4, position())
         putInt(register + 8, PRIORITY)
-        putInt(ORIGIN.size)
-        put(ORIGIN)
+        putInt(originBytes.size)
+        put(originBytes)
         put(0) // FlatBuffers strings have an extra NUL after the contents.
         alignToWord()
         register
@@ -48,10 +51,12 @@ internal class HyperHdrFlat(
         }
     }
 
-    fun clear() = exchange(CLEAR, -1) {
-        val clear = table(1)
-        putInt(clear + 4, PRIORITY)
-        clear
+    fun clear(): Boolean = io.cleanup {
+        exchange(CLEAR, -1) {
+            val clear = table(1)
+            putInt(clear + 4, PRIORITY)
+            clear
+        }
     }
 
     private fun exchange(command: Int, expectedPriority: Int, buildCommand: ByteBuffer.() -> Int) {
@@ -62,9 +67,10 @@ internal class HyperHdrFlat(
         request.putOffset(root + 8, request.buildCommand())
         val end = request.position()
         request.putInt(0, Integer.reverseBytes(end - 4))
-        output.write(request.array(), 0, end)
-        output.flush()
-        expectReply(expectedPriority)
+        io.request(write = {
+            output.write(request.array(), 0, end)
+            output.flush()
+        }) { expectReply(expectedPriority) }
     }
 
     // Schema fields are 32-bit scalars/offsets or byte union tags. A word per field
@@ -91,11 +97,10 @@ internal class HyperHdrFlat(
     }
 
     private fun expectReply(expectedPriority: Int) {
-        val deadline = System.nanoTime() + replyTimeoutMs * 1_000_000L
-        readReplyBytes(4, deadline)
+        readReplyBytes(4)
         val size = Integer.reverseBytes(reply.getInt(0))
         if (size !in 12..MAX_REPLY_BYTES) invalidReply()
-        readReplyBytes(size, deadline)
+        readReplyBytes(size)
 
         val table = reply.getInt(0)
         if (table !in 4..size - 4 || table % 4 != 0) invalidReply()
@@ -123,15 +128,13 @@ internal class HyperHdrFlat(
         if (registered != expectedPriority) throw IOException("Unexpected HyperHDR FlatBuffers reply")
     }
 
-    private fun readReplyBytes(length: Int, deadline: Long) {
+    private fun readReplyBytes(length: Int) {
         var received = 0
         while (received < length) {
-            if (System.nanoTime() - deadline >= 0) throw SocketTimeoutException("HyperHDR FlatBuffers reply timeout")
-            val count = input.read(reply.array(), received, length - received)
+            val count = io.input.read(reply.array(), received, length - received)
             if (count <= 0) throw EOFException()
             received += count
         }
-        if (System.nanoTime() - deadline >= 0) throw SocketTimeoutException("HyperHDR FlatBuffers reply timeout")
     }
 
     private fun ByteBuffer.unsignedShort(index: Int): Int = getShort(index).toInt() and 0xffff
@@ -147,6 +150,5 @@ internal class HyperHdrFlat(
         const val CLEAR = 3
         const val REGISTER = 4
         const val RAW_IMAGE = 1
-        val ORIGIN = "Torsher Touch TV".encodeToByteArray()
     }
 }

@@ -40,12 +40,25 @@ def wait_for_launcher():
     # AVD boot completion can precede Pixel Launcher initialization by several
     # seconds. Require its home screen to be interactive before launching Touch.
     shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+    waited = False
     deadline = time.monotonic() + 55
     while time.monotonic() < deadline:
         if "dumped" not in shell("uiautomator", "dump", "/sdcard/launcher.xml").lower():
             time.sleep(1)
             continue
         tree = ElementTree.fromstring(shell("cat", "/sdcard/launcher.xml"))
+        # Only the launcher can show this first-boot ANR before Touch starts.
+        if any("Pixel Launcher isn't responding" in node.get("text", "").replace("’", "'")
+               and node.get("package") == "android" for node in tree.iter("node")):
+            if not waited:
+                for node in tree.iter("node"):
+                    if node.get("text") == "Wait" and node.get("package") == "android":
+                        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                        shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+                        waited = True
+                        break
+            time.sleep(1)
+            continue
         if any(node.get("package") in ("com.google.android.apps.nexuslauncher", "com.android.launcher3")
                and node.get("enabled") == "true" for node in tree.iter("node")):
             return

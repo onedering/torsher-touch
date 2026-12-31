@@ -1,5 +1,33 @@
 # История изменений
 
+## 1.12.0-002-beta8
+
+### Русский
+
+- **ТВ, телефон и планшет.** Если Torsher не распознал серию, плеер ищет следующий видеофайл в той же раздаче после окончания просмотра. Учитываются настройка «Автопереход» и производственные коды вроде 1ACV03. При пропуске номера или нескольких вариантах следующей серии выбор остаётся за зрителем.
+- **HyperHDR.** При нестабильном Wi-Fi Touch TV подстраивает время ожидания ответа, отбрасывает устаревшие кадры и повторяет попытку подключения по FlatBuffers после перехода на JSON. Приёмник может удерживать последний цвет до минуты, если соединение прервалось. При паузе или выходе плеер запрашивает отключение.
+- Включена перемотка по шкале на телефоне из beta6. Нужна проверка на реальной раздаче и телевизоре.
+
+### English
+
+- **TV, phones and tablets.** When Torsher cannot identify an episode, the player looks for the next video in the same torrent at the end of playback. This respects Auto Next and recognizes production codes such as 1ACV03. A numbering gap or multiple matching editions leaves the choice to the viewer.
+- **HyperHDR.** Touch TV adapts reply deadlines to Wi-Fi latency, drops stale samples and retries FlatBuffers after falling back to JSON. The receiver can hold the last color for up to one minute during interruptions. Pausing or exiting requests a release.
+- Includes mobile timeline scrubbing from beta6. Playback with a real torrent and TV lighting still needs device testing.
+
+## 1.12.0-002-beta7
+
+### Русский
+
+- **HyperHDR на ТВ.** При задержке захвата или передачи во время просмотра последний цвет может сохраняться до 60 секунд. Если HyperHDR очищает источник при обрыве связи, цвет может смениться раньше. При паузе или выходе Touch TV сразу запрашивает очистку своего источника.
+- При сбое Touch TV повторно подключается к своему источнику. Если приоритет занят другим источником, Touch TV ждёт его освобождения. Тайм-аут ответа по JSON увеличен до 6 секунд.
+- Тестовое обновление Touch TV поверх beta5 или beta6. Удержание цвета, восстановление после обрыва и очистку при паузе или выходе ещё нужно проверить на телевизоре с HyperHDR.
+
+### English
+
+- **HyperHDR on TV.** During playback, the last color can stay visible for up to 60 seconds if capture or transmission stalls. The color may change sooner if HyperHDR clears the disconnected input. Touch TV requests an immediate clear of its own input when you pause or exit.
+- Touch TV retries its own input after a connection error. If another input occupies the priority, Touch TV waits for it to become available. The JSON reply timeout is now 6 seconds.
+- This Touch TV test update installs over beta5 or beta6. Color hold, reconnection, and clearing on pause or exit still need to be verified on a physical TV with HyperHDR.
+
 ## [1.12.0-002-beta3](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta3) · 25 декабря 2026
 
 ### Русский

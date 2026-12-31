@@ -14,6 +14,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -35,6 +36,7 @@ internal class HyperHdrSync(
     private val player: () -> NativePlayer,
 ) {
     private val session = Mutex()
+    private val lease = LightingLease()
     private var running: Job? = null
     private var playing = false
     private var foreground = false
@@ -68,6 +70,7 @@ internal class HyperHdrSync(
 
     private suspend fun sync(settings: HyperHdrSettings, fast: Boolean, clock: () -> NativeFrame?) {
         val transport = LightingTransport(settings.host, settings.preferFlat)
+        val replyTimeout = LightingReplyTimeout()
         val cadence = LightingCadence()
         val budget = TextureCaptureBudget()
         val bitmap = createBitmap(HDR_WIDTH, HDR_HEIGHT)
@@ -113,11 +116,11 @@ internal class HyperHdrSync(
                 }
                 bitmap.getPixels(pixels, 0, HDR_WIDTH, 0, 0, HDR_WIDTH, HDR_HEIGHT)
                 val rgb = ByteArray(pixels.size * 3).also { packRgb(pixels, it) }
-                return HyperHdrFrame(rgb, captureNs)
+                return HyperHdrFrame(rgb, captureNs, start)
             }
 
             while (currentCoroutineContext().isActive) {
-                withHyperHdr(settings.host) { receiver ->
+                withHyperHdr(settings.host, lease, replyTimeout) { receiver ->
                     transport.stream(receiver) { flat, send ->
                         val stats = HyperHdrStats(fast, flat)
                         streamLatestFrames(
@@ -125,9 +128,10 @@ internal class HyperHdrSync(
                             capture = ::capture,
                         ) { frame ->
                             val start = System.nanoTime()
-                            send(frame)
-                            stats.acknowledged(frame.captureNs, start, System.nanoTime())
-                            backoff = 2000L
+                            if (send(frame)) {
+                                stats.acknowledged(frame.captureNs, start, System.nanoTime())
+                                backoff = 2000L
+                            }
                         }
                     }
                 }
@@ -136,9 +140,15 @@ internal class HyperHdrSync(
             }
         } finally {
             copyThread?.quitSafely()
+            // Cancellation can land during reconnect backoff with no open socket to clear.
+            if (lease.pending) withContext(NonCancellable) {
+                withHyperHdr(settings.host, lease) { /* handshake only reclaims this TV's own input */ }
+            }
         }
     }
 }
+
+private const val MAX_FRAME_AGE_NS = 1_000_000_000L
 
 private fun monotonicMs() = System.nanoTime() / 1_000_000L
 
@@ -147,7 +157,7 @@ internal class VideoSampleGate {
     private var last: NativeFrame? = null
 
     fun next(frame: NativeFrame?, nowNs: Long): Long? {
-        if (frame == null || frame === last) return null
+        if (frame == null || frame === last || nowNs - frame.releaseNs >= MAX_FRAME_AGE_NS) return null
         last = frame
         val ahead = frame.releaseNs - nowNs
         return if (ahead in 1..50_000_000L) (ahead + 999_999L) / 1_000_000L else 0
@@ -165,7 +175,13 @@ internal class TextureCaptureBudget {
     }
 }
 
-internal data class HyperHdrFrame(val rgb: ByteArray, val captureNs: Long)
+internal data class HyperHdrFrame(
+    val rgb: ByteArray,
+    val captureNs: Long,
+    val sampledAtNs: Long = System.nanoTime(),
+) {
+    fun isCurrent(): Boolean = System.nanoTime() - sampledAtNs < MAX_FRAME_AGE_NS
+}
 
 /** Only timings from this process are shown after playback, never images or addresses. */
 internal class HyperHdrStats(private val fast: Boolean, private val flat: Boolean = false) {
@@ -224,7 +240,7 @@ internal suspend fun streamLatestFrames(
         }
     }.conflate().collect { frame ->
         currentCoroutineContext().ensureActive()
-        send(frame)
+        if (frame.isCurrent()) send(frame)
     }
 }
 

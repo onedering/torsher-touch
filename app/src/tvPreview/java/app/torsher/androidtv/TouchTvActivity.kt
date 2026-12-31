@@ -76,6 +76,7 @@ class TouchTvActivity : ComponentActivity() {
             send = { showcase?.send(it) },
             textureProvider = { texture.select(HyperHdrSettings.load(this)) },
             onPlaybackChanged = lighting::playback,
+            holdForRebuffer = true,
             onActiveChanged = { active ->
                 playing = active
                 if (active) showLayer(TvLayer.SHOWCASE) else catalog?.invalidateRows()

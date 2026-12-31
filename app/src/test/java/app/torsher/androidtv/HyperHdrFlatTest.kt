@@ -44,7 +44,7 @@ class HyperHdrFlatTest {
                 val frame = requests.request(2)
                 val image = frame.commandTable()
                 assertEquals(1, frame.get(frame.field(image, 0)).toInt())
-                assertEquals(FRAME_LEASE_MS, frame.getInt(frame.field(image, 2)))
+                assertEquals(60_000, frame.getInt(frame.field(image, 2)))
                 val rawImage = frame.relativeTarget(frame.field(image, 1))
                 assertEquals(HDR_WIDTH, frame.getInt(frame.field(rawImage, 1)))
                 assertEquals(HDR_HEIGHT, frame.getInt(frame.field(rawImage, 2)))

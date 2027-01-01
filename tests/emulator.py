@@ -51,6 +51,20 @@ def capture(name, *, landscape=False):
         raise RuntimeError(f"Unexpected screen orientation for {name}")
 
 
+def wait_on_pixel_launcher(tree):
+    # The system may post the launcher's first-boot ANR after Touch takes focus.
+    # Never dismiss an error belonging to Touch or an arbitrary "Wait" prompt.
+    system = [n for n in tree.iter("node") if n.get("package") == "android"]
+    if not any(n.get("text", "").replace("’", "'") == "Pixel Launcher isn't responding" for n in system):
+        return False
+    for node in system:
+        if node.get("text") == "Wait":
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+            shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+            return True
+    return False
+
+
 def wait_for_launcher():
     # AVD boot completion can precede Pixel Launcher initialization by several
     # seconds. Require its home screen to be interactive before launching Touch.
@@ -62,16 +76,8 @@ def wait_for_launcher():
             time.sleep(1)
             continue
         tree = ElementTree.fromstring(shell("cat", "/sdcard/launcher.xml"))
-        # Only the launcher can show this first-boot ANR before Touch starts.
-        if any("Pixel Launcher isn't responding" in node.get("text", "").replace("’", "'")
-               and node.get("package") == "android" for node in tree.iter("node")):
-            if not waited:
-                for node in tree.iter("node"):
-                    if node.get("text") == "Wait" and node.get("package") == "android":
-                        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
-                        shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
-                        waited = True
-                        break
+        if not waited and wait_on_pixel_launcher(tree):
+            waited = True
             time.sleep(1)
             continue
         if any(node.get("package") in ("com.google.android.apps.nexuslauncher", "com.android.launcher3")
@@ -81,13 +87,16 @@ def wait_for_launcher():
     raise RuntimeError("Android launcher did not finish starting")
 
 
-def form(*, landscape=False, error=False):
+def form(*, landscape=False, error=False, first_launch=False):
     tree, field, texts = ElementTree.Element("empty"), None, []
     for _ in range(8):
         if "dumped" not in shell("uiautomator", "dump", "/sdcard/window.xml").lower():
             continue
         xml = shell("cat", "/sdcard/window.xml")
         tree = ElementTree.fromstring(xml)
+        if first_launch and wait_on_pixel_launcher(tree):
+            first_launch = False
+            continue
         nodes = [node for node in tree.iter("node") if node.get("package") == APP]
         field = next((node for node in nodes if node.get("class") == "android.widget.EditText"), None)
         texts = [node.get("text", "") for node in nodes]
@@ -118,7 +127,7 @@ def check(apk):
     shell("wm", "dismiss-keyguard")
     wait_for_launcher()
     launch()
-    form()
+    form(first_launch=True)
     capture("phone")
     # Check rotation before opening the IME so it cannot cover the form.
     shell("wm", "user-rotation", "lock", "1")

@@ -1,4 +1,4 @@
-"""Run only on the fresh, English Android 15 emulator in CI. No server or account is used."""
+"""Run only on the fresh, English Android 15 emulator in CI. Uses only synthetic accounts on loopback."""
 import os
 from pathlib import Path
 import re
@@ -7,6 +7,8 @@ import subprocess
 import sys
 import time
 from xml.etree import ElementTree
+
+from profile_session import exercise
 
 APP = "local.torsher.touch"
 ACTIVITY = APP + "/app.torsher.androidtv.MainActivity"
@@ -159,7 +161,7 @@ def check(apk):
     capture("validation")
     shell("input", "keyevent", "KEYCODE_HOME")
     launch()
-    form()
+    exercise(APP, adb, shell, form(), capture)
     if APP in adb("logcat", "-d", "-b", "crash"):
         raise RuntimeError("App crash in emulator log")
 

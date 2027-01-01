@@ -74,7 +74,7 @@ internal class HyperHdrSync(
     private suspend fun sync(settings: HyperHdrSettings, fast: Boolean, clock: () -> NativeFrame?,
                              events: StateFlow<NativeFrame?>?) {
         val transport = LightingTransport(settings.host, settings.preferFlat)
-        val replyTimeout = LightingReplyTimeout()
+        val replyTimeouts = LightingReplyTimeouts()
         val cadence = LightingCadence(settings.lowPower, settings.matchFrames)
         val budget = TextureCaptureBudget()
         val bitmap = createBitmap(HDR_WIDTH, HDR_HEIGHT)
@@ -102,14 +102,16 @@ internal class HyperHdrSync(
                 val wait = gate.next(clock(), System.nanoTime()) ?: return null
                 if (wait > 0) delay(wait)
                 val start = System.nanoTime()
+                val textureCopyNs = if (fast) copyTextureSampleNs(texture, bitmap) else null
                 val status = when {
                     !fast -> videoSampleStatus(surface, bitmap, handler)
-                    copyTextureSample(texture, bitmap) -> PixelCopy.SUCCESS
+                    textureCopyNs != null -> PixelCopy.SUCCESS
                     else -> PixelCopy.ERROR_SOURCE_INVALID
                 }
                 val captureNs = System.nanoTime() - start
-                cadence.captured(captureNs)
-                if (fast && budget.overloaded(captureNs)) {
+                if (!fast) cadence.captured(captureNs)
+                if (textureCopyNs != null) cadence.captured(textureCopyNs)
+                if (textureCopyNs != null && budget.overloaded(textureCopyNs)) {
                     withContext(Dispatchers.Main.immediate) {
                         ensureActive()
                         player().useDirectSurface()
@@ -128,7 +130,7 @@ internal class HyperHdrSync(
             }
 
             while (currentCoroutineContext().isActive) {
-                withHyperHdr(settings.host, lease, replyTimeout) { receiver ->
+                withHyperHdr(settings.host, lease, replyTimeouts) { receiver ->
                     transport.stream(receiver) { flat, send ->
                         val stats = HyperHdrStats(fast, flat)
                         streamLatestFrames(
@@ -178,10 +180,11 @@ internal class VideoSampleGate {
 
 /** getBitmap runs on the UI thread. Allow one startup hiccup, never sustained stalls. */
 internal class TextureCaptureBudget {
-    private var slow = 0
+    private val costs = CaptureCostWindow()
+
     fun overloaded(elapsedNs: Long): Boolean {
-        slow = if (elapsedNs >= 20_000_000L) slow + 1 else 0
-        return slow >= 2 || elapsedNs >= 100_000_000L
+        costs.record(elapsedNs)
+        return costs.consecutiveSlowCopies >= 2 || costs.overBudget
     }
 }
 
@@ -227,10 +230,14 @@ internal class HyperHdrStats(private val fast: Boolean, private val flat: Boolea
 }
 
 internal suspend fun copyTextureSample(view: TextureView, target: Bitmap): Boolean =
+    copyTextureSampleNs(view, target) != null
+
+private suspend fun copyTextureSampleNs(view: TextureView, target: Bitmap): Long? =
     withContext(Dispatchers.Main.immediate) {
-        if (!view.isShown || !view.isAvailable) return@withContext false
+        if (!view.isShown || !view.isAvailable) return@withContext null
+        val started = System.nanoTime()
         view.getBitmap(target)
-        true
+        System.nanoTime() - started
     }
 
 /** A slow acknowledgement only keeps the newest successful sample. */

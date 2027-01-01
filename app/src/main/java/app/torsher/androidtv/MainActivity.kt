@@ -155,7 +155,17 @@ class MainActivity : ComponentActivity() {
             if (ok == "1" || ok == "2") {
                 guestMode = ok == "2"
                 if (guestMode) native?.api?.useGuestRoute()
-                displayNative("all")
+                val destination = afterStock
+                afterStock = null
+                if (destination == TouchAction.Settings || destination == TouchAction.Profile) {
+                    autoNative = false
+                    underProfile = true
+                    showProfile(source)
+                    if (destination == TouchAction.Settings) profilePage?.openPreferences()
+                } else {
+                    displayNative("all")
+                    if (destination != null && destination != TouchAction.Home) selectAction(destination)
+                }
             }
             else if (tries > 0) source.view.postDelayed({ tryStartNative(source,tries-1) },250)
             else source.deferImages(false)
@@ -173,6 +183,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // The stock WebView shares cookies but has its own router. Return only after a new home is ready.
+    private var afterStock: TouchAction? = null
     private var profilePage: ProfilePage? = null
     private var lastRoute = "/"
     private var ready = false
@@ -231,10 +243,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun leaveStock(destination: TouchAction) {
+        val base = store.load() ?: return showAddress()
+        // Drop the old router, viewer, native back stack and any in-flight profile requests together.
+        closeShowcase()
+        afterStock = destination
+        openShowcase(base)
+    }
+
     private fun showAdmin(opened: Showcase, stock: Boolean = false) {
         val page = AdminPage(this, stock) {
             if (showcase === opened && admin != null) {
-                if (profilePage != null) hideAdmin() else selectAction(TouchAction.Profile)
+                if (stock) leaveStock(TouchAction.Settings)
+                else if (profilePage != null) hideAdmin() else selectAction(TouchAction.Profile)
             }
         }
         admin = page
@@ -255,7 +276,8 @@ class MainActivity : ComponentActivity() {
 
     private fun showProfile(opened: Showcase) {
         opened.view.evaluateJavascript("window.touchCancel && window.touchCancel(); window.touchDismiss && window.touchDismiss()", null)
-        val page = ProfilePage(this, ::selectAction) { base ->
+        val unpaired = autoNative
+        val page = ProfilePage(this, ::selectAction, onPair = if (unpaired) ::returnFromProfile else null) { base ->
             closeShowcase()
             connect(base)
         }
@@ -270,7 +292,7 @@ class MainActivity : ComponentActivity() {
         opened.view.visibility = View.GONE
         stage?.view?.addView(page)
         nav.update("/profile")
-        if (guestMode) return
+        if (guestMode || unpaired) return
         val catalog = native?.api
         if (catalog != null) page.loadStats(catalog) else page.loadStats(opened.view)
         opened.view.evaluateJavascript("window.touchViewer ? window.touchViewer() : null") {
@@ -286,7 +308,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun returnFromProfile() {
+        hideProfile()
+        if (underProfile && !autoNative) displayNative()
+        else if (autoNative && lastRoute == "/") showcase?.let { tryStartNative(it) }
+        underProfile = false
+    }
+
     private fun selectAction(action: TouchAction) {
+        if (admin?.stock == true) return leaveStock(action)
+        afterStock = null
         if (action == TouchAction.Language) return showLanguagePicker()
         if (action == TouchAction.Accounts) {
             val base = store.load() ?: return
@@ -646,6 +677,7 @@ class MainActivity : ComponentActivity() {
         player.release()
         picking = false
         profilePage = null
+        afterStock = null
         hideAbout()
         hideAdmin()
         ready = false
@@ -697,6 +729,7 @@ class MainActivity : ComponentActivity() {
             val path = route.substringBefore('?')
             if (path != "/") webHomeRequested = false
             if (path == "/connect" || path == "/profiles" || path == "/guest/login") {
+                afterStock = null
                 finishTransition()
                 showcase?.deferImages(false)
                 guestMode = false
@@ -753,9 +786,7 @@ class MainActivity : ComponentActivity() {
                 admin != null -> admin?.back()
                 profilePage != null -> {
                     if (profilePage?.closeSettings() == true) return
-                    hideProfile()
-                    if (underProfile && !autoNative) displayNative()
-                    underProfile = false
+                    returnFromProfile()
                 }
                 showingNative -> if (native?.back() != true) finish()
                 picking -> {

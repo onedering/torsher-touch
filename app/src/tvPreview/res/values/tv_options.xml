@@ -1,6 +1,7 @@
 <resources>
   <string name="tv_options">TV home &amp; playback</string>
   <string name="tv_privacy_home">Everyone using this TV can see these titles and covers. Saved for the current profile. Availability depends on your launcher.</string>
+  <string name="tv_shelves_unverified">Verify your profile to change TV shelf settings.</string>
   <string name="tv_watch_next">Continue watching on TV</string>
   <string name="tv_own_channel">Touch TV recommendations</string>
   <string name="tv_skip_notice">Automatic skipping works only when the server provides a skip button.</string>

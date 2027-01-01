@@ -4,14 +4,14 @@
   <p>Неофициальный клиент <a href="https://github.com/torsher-app/torsher/">Torsher</a> для телефонов, планшетов и Android TV.</p>
   <p>Browse your self-hosted library, discover films and series, and watch with the built-in Media3 player.</p>
   <p>
-    <a href="https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-003"><img alt="1.12.0-003" src="https://img.shields.io/badge/release-1.12.0--003-E8B84A"></a>
+    <a href="https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-004"><img alt="1.12.0-004" src="https://img.shields.io/badge/release-1.12.0--004-E8B84A"></a>
     <img alt="Android 7.0 и новее" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84">
     <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-576CBC"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-003/Torsher-Touch-1.12.0-003.apk">Телефон и планшет · APK</a></strong> ·
-    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-003/Torsher-Touch-TV-1.12.0-003.apk">Android TV · APK</a></strong> ·
-    <a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-003/SHA256SUMS.txt">SHA-256</a> ·
+    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-004/Torsher-Touch-1.12.0-004.apk">Телефон и планшет · APK</a></strong> ·
+    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-004/Torsher-Touch-TV-1.12.0-004.apk">Android TV · APK</a></strong> ·
+    <a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-004/SHA256SUMS.txt">SHA-256</a> ·
     <a href="https://github.com/onedering/torsher-touch/releases">Все версии</a>
   </p>
 </div>

@@ -33,6 +33,7 @@
   <string name="nav_switch">切换用户</string>
   <string name="nav_media">媒体库</string>
   <string name="nav_manage">管理</string>
+  <string name="profile_pair_device">连接设备</string>
   <string name="nav_viewer">观众</string>
   <string name="stats_watched">已观看</string>
   <string name="stats_watchlist">待观看</string>

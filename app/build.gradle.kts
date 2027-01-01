@@ -6,8 +6,8 @@ plugins {
 }
 
 // Reset the Touch revision on a new server base. Android's installation counter never resets.
-val productVersion = "1.12.0-003"
-val installationCode = 101100114
+val productVersion = "1.12.0-004"
+val installationCode = 101100115
 
 // Production keys stay outside the checkout. Without credentials release artifacts stay unsigned.
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull

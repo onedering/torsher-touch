@@ -46,6 +46,7 @@ fun android.app.Activity.immersive() {
 class ProfilePage @JvmOverloads constructor(
     context: Context,
     private val select: (TouchAction) -> Unit = {},
+    private val onPair: (() -> Unit)? = null,
     private val connect: (String) -> Unit = {},
 ) : ScrollView(context) {
     var onThemeChanged: () -> Unit = {}
@@ -350,6 +351,11 @@ class ProfilePage @JvmOverloads constructor(
         doOnNextLayout { if (section.parent === this) scrollTo(0, scroll) }
     }
 
+    internal fun openPreferences() {
+        profileScroll = scrollY
+        showSection(settings, R.string.nav_settings, 0)
+    }
+
     fun closeSettings(): Boolean {
         if (settings.parent !== this) return false
         showSection(profile, R.string.nav_profile, profileScroll)
@@ -378,11 +384,22 @@ class ProfilePage @JvmOverloads constructor(
             isFocusable = true
         }.themed { background = rounded(Palette.surface.toArgb(), 24) }, WRAP_CONTENT, dp(48))
         head.addView(guestBadge, WRAP_CONTENT, dp(48))
-        profile.addView(head, MATCH_PARENT, WRAP_CONTENT)
-        name.setPadding(0, dp(12), 0, dp(3))
-        profile.addView(name)
-        profile.addView(metrics)
-        bind("{}")
+        if (onPair == null) {
+            profile.addView(head, MATCH_PARENT, WRAP_CONTENT)
+            name.setPadding(0, dp(12), 0, dp(3))
+            profile.addView(name)
+            profile.addView(metrics)
+            bind("{}")
+        } else {
+            profile.addView(label(R.string.profile_pair_device, 16f, TouchColors::accentInk).apply {
+                gravity = Gravity.CENTER
+                isFocusable = true
+                minimumHeight = dp(52)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                pressFeedback()
+                setOnClickListener { onPair.invoke() }
+            }.themed { background = rounded(Palette.accent.toArgb(), 18) }, MATCH_PARENT, WRAP_CONTENT)
+        }
         fun LinearLayout.heading(title: Int) {
             addView(label(title, 17f, TouchColors::accent).apply {
                 typeface = Typeface.create(onest, Typeface.BOLD)
@@ -411,6 +428,7 @@ class ProfilePage @JvmOverloads constructor(
                 }
             }
             for (action in actions) {
+                if (onPair != null && (action == TouchAction.ImportRatings || action == TouchAction.ServerSettings)) continue
                 val row = LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     isFocusable = true
@@ -447,10 +465,7 @@ class ProfilePage @JvmOverloads constructor(
                     pressFeedback()
                     setOnClickListener {
                         if (!isVisible) return@setOnClickListener
-                        if (action == TouchAction.Settings) {
-                            profileScroll = this@ProfilePage.scrollY
-                            showSection(settings, R.string.nav_settings, 0)
-                        } else select(action)
+                        if (action == TouchAction.Settings) openPreferences() else select(action)
                     }
                 }
                 when (action) {
@@ -462,7 +477,7 @@ class ProfilePage @JvmOverloads constructor(
             }
             addView(rows, MATCH_PARENT, WRAP_CONTENT)
         }
-        profile.group(R.string.nav_media, TouchAction.Mine, TouchAction.Library, TouchAction.Movies,
+        if (onPair == null) profile.group(R.string.nav_media, TouchAction.Mine, TouchAction.Library, TouchAction.Movies,
             TouchAction.Series, TouchAction.Catalog, TouchAction.Videos)
         if (supportsAccounts()) {
             profile.group(R.string.nav_manage, TouchAction.Accounts, TouchAction.Settings, TouchAction.Panel, TouchAction.GuestDevices)

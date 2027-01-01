@@ -28,18 +28,21 @@ internal fun TvOptionsDialog(initial: TvOptions, close: () -> Unit, save: (TvOpt
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Label(stringResource(R.string.tv_options), 23, bold = true)
                 val hasChannels = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                val canEditShelves = hasChannels && initial.canEditShelves
                 if (hasChannels) {
-                    Label(stringResource(R.string.tv_privacy_home), 15, color = Palette.muted, lines = Int.MAX_VALUE)
-                    TvSettingToggle(stringResource(R.string.tv_watch_next), options.resume, Modifier.focusRequester(first)) {
+                    val notice = if (canEditShelves) R.string.tv_privacy_home else R.string.tv_shelves_unverified
+                    Label(stringResource(notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
+                    TvSettingToggle(stringResource(R.string.tv_watch_next), options.resume,
+                        if (canEditShelves) Modifier.focusRequester(first) else Modifier, available = canEditShelves) {
                         options = options.copy(resume = it)
                     }
-                    TvSettingToggle(stringResource(R.string.tv_own_channel), options.channel) {
+                    TvSettingToggle(stringResource(R.string.tv_own_channel), options.channel, available = canEditShelves) {
                         options = options.copy(channel = it)
                     }
                 }
                 Label(stringResource(R.string.tv_skip_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
                 TvSettingToggle(stringResource(R.string.tv_auto_intro), options.intro,
-                    if (!hasChannels) Modifier.focusRequester(first) else Modifier) { options = options.copy(intro = it) }
+                    if (!canEditShelves) Modifier.focusRequester(first) else Modifier) { options = options.copy(intro = it) }
                 TvSettingToggle(stringResource(R.string.tv_auto_credits), options.credits) {
                     options = options.copy(credits = it)
                 }

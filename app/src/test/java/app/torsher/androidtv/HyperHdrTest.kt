@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -50,6 +51,21 @@ class HyperHdrTest {
         assertFalse(budget.overloaded(24_000_000))
         assertTrue(budget.overloaded(24_000_000))
         assertTrue(TextureCaptureBudget().overloaded(100_000_000))
+    }
+
+    @Test fun alternatingSlowCopiesTriggerTheDirectSurfaceFallback() {
+        val budget = TextureCaptureBudget()
+        assertFalse(budget.overloaded(80_000_000))
+        assertFalse(budget.overloaded(5_000_000))
+        assertTrue(budget.overloaded(80_000_000))
+    }
+
+    @Test fun isolatedSlowCopiesAgeOutOfTheTextureBudget() {
+        val budget = TextureCaptureBudget()
+        repeat(5) {
+            assertFalse(budget.overloaded(80_000_000))
+            repeat(3) { assertFalse(budget.overloaded(5_000_000)) }
+        }
     }
 
     @Test fun timingWindowSeparatesCaptureAndSendFromFrameRate() {
@@ -111,7 +127,7 @@ class HyperHdrTest {
     private val server = """{"success":true,"command":"serverinfo","tan":2,"info":{"priorities":[]}}"""
     private fun imageReply(transaction: Int) = """{"success":true,"command":"image","tan":$transaction}"""
 
-    private class Peer(vararg replies: String) : Socket() {
+    private open class Peer(vararg replies: String) : Socket() {
         private val responses = (replies.joinToString("\n") + "\n").byteInputStream()
         private val sent = object : ByteArrayOutputStream() {
             override fun write(bytes: ByteArray, offset: Int, length: Int) {
@@ -119,7 +135,7 @@ class HyperHdrTest {
                 super.write(bytes, offset, length)
             }
         }
-        override fun getInputStream() = responses
+        override fun getInputStream(): InputStream = responses
         override fun getOutputStream() = sent
         fun lines() = sent.toString("UTF-8").lineSequence().filter { it.isNotBlank() }.toList()
         fun messages() = lines().map { JSONObject(it) }
@@ -383,17 +399,41 @@ class HyperHdrTest {
         }
     }
 
+    @Test fun quickJsonHandshakeDoesNotShortenTheFrameDeadline() {
+        var now = 0L
+        val timeouts = LightingReplyTimeouts()
+        repeat(2) { timeouts.frame.expired() }
+        val commands = "$sys\n$server\n".encodeToByteArray()
+        val response = object : ByteArrayInputStream(commands + "${imageReply(3)}\n".encodeToByteArray()) {
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                if (pos == commands.size) now += 6_500_000_000L
+                val count = if (pos < commands.size) minOf(length, commands.size - pos) else length
+                return super.read(bytes, offset, count)
+            }
+        }
+        val peer = object : Peer() { override fun getInputStream(): InputStream = response }
+        val client = HyperHdrConnection(peer, timeouts = timeouts, nowNs = { now })
+        client.handshake()
+
+        assertTrue(client.image(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3)))
+        assertEquals(6_500_000_000L, now)
+        assertEquals(8000, timeouts.frame.millis)
+        assertEquals(3500, timeouts.command.millis)
+    }
+
     @Test fun slowAcknowledgementsExtendReplyBudgetAndRepeatedTimeoutsStayBounded() {
         var now = 0L
-        val timeout = LightingReplyTimeout()
+        val timeouts = LightingReplyTimeouts()
+        val timeout = timeouts.frame
         val ack = object : InputStream() {
             override fun read(): Int {
                 now += 1_800_000_000L
                 return 42
             }
         }
-        val exchange = LightingExchange(ack, timeout, Job()) { now }
-        assertEquals(42, exchange.request(write = {}) { exchange.input.read() })
+        val exchange = LightingExchange(ack, timeouts, Job()) { now }
+        assertEquals(42, exchange.request(isFrame = true, write = {}) { exchange.input.read() })
+        assertEquals(3500, timeouts.command.millis)
         assertEquals(5650, timeout.millis)
         repeat(5) { timeout.expired() }
         assertEquals(8000, timeout.millis)
@@ -412,8 +452,8 @@ class HyperHdrTest {
                 throw SocketTimeoutException()
             }
         }
-        val timeout = LightingReplyTimeout()
-        val exchange = LightingExchange(source, timeout, job) { now }
+        val timeouts = LightingReplyTimeouts()
+        val exchange = LightingExchange(source, timeouts, job) { now }
         assertThrows(SocketTimeoutException::class.java) {
             exchange.request(write = {}) {
                 assertEquals(42, exchange.input.read())
@@ -421,7 +461,8 @@ class HyperHdrTest {
             }
         }
         assertEquals(3_500_000_000L, now)
-        assertEquals(7000, timeout.millis)
+        assertEquals(7000, timeouts.command.millis)
+        assertEquals(3500, timeouts.frame.millis)
     }
 
     @Test fun cancellationDuringAnAcknowledgementDiscardsThatConnection() {
@@ -432,7 +473,7 @@ class HyperHdrTest {
                 throw SocketTimeoutException()
             }
         }
-        val exchange = LightingExchange(source, LightingReplyTimeout(), job)
+        val exchange = LightingExchange(source, LightingReplyTimeouts(), job)
         assertThrows(CancellationException::class.java) {
             exchange.request(write = {}) { exchange.input.read() }
         }

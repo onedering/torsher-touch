@@ -1,5 +1,23 @@
 # История изменений
 
+## [1.12.0-004](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-004) · 1 января 2027
+
+### Русский
+
+- На телефоне до входа вместо пустой статистики доступна кнопка «Подключить устройство». После выхода из встроенной витрины Touch заново загружает сеанс, чтобы исключить возврат к данным предыдущего зрителя.
+- Touch TV запрашивает удаление прежних карточек при смене аккаунта ещё до подключения к серверу. При сбое проверки профиля можно менять автопропуск, сохраняя настройки полок. Если кадр серии доступен только локально, приложение ищет публичную обложку.
+- HyperHDR учитывает чередующиеся задержки захвата. Быстрые ответы на служебные команды больше не сокращают время ожидания кадра.
+- Для обновления с 1.12.0-002 и новее выбери «Обновить приложение» в меню ТВ или в разделе «Профиль → О программе» на телефоне. На более ранних версиях установи соответствующий APK поверх приложения.
+- Видимость полок зависит от лаунчера. Плавность 4K HDR и задержка подсветки на физическом ТВ требуют замеров.
+
+### English
+
+- On mobile, Connect device replaces empty statistics before sign-in. Touch reloads the session when leaving the original server interface to avoid restoring a previous viewer’s data.
+- Touch TV requests removal of the previous account’s cards before connecting to the server. Skip settings can be changed without overwriting home screen preferences if profile verification fails. Episodes with local-only thumbnails can use public artwork.
+- HyperHDR now detects intermittent capture stalls. Fast control replies no longer shorten the timeout for frame acknowledgements.
+- From 1.12.0-002 or later, choose Update app in the TV menu or under Profile → About on mobile. For earlier versions install the matching APK over the existing app.
+- Shelf visibility depends on the launcher. 4K HDR playback and lighting latency still need measurement on physical TVs.
+
 ## [1.12.0-003](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-003) · 1 января 2027
 
 ### Русский

@@ -62,6 +62,30 @@ class HyperHdrFlatTest {
         }
     }
 
+    @Test fun quickFlatCommandsDoNotShortenTheFrameDeadline() {
+        var now = 0L
+        val timeouts = LightingReplyTimeouts()
+        repeat(2) { timeouts.frame.expired() }
+        val commands = registered + cleared + registered
+        val response = object : ByteArrayInputStream(commands + registered + cleared) {
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                if (pos == commands.size) now += 6_500_000_000L
+                return super.read(bytes, offset, length)
+            }
+        }
+        val exchange = LightingExchange(response, timeouts, nowNs = { now })
+        val flat = HyperHdrFlat(exchange, ByteArrayOutputStream())
+        flat.register()
+        flat.clear()
+        flat.register()
+
+        flat.image(HyperHdrFrame(ByteArray(HDR_WIDTH * HDR_HEIGHT * 3), 0))
+        flat.clear()
+        assertEquals(6_500_000_000L, now)
+        assertEquals(8000, timeouts.frame.millis)
+        assertEquals(3500, timeouts.command.millis)
+    }
+
     @Test fun acceptsReplyWithVtableAfterItsObject() {
         val reply = hex("00000018 04000000 f8ffffff 96000000 0a000800 000000000400 0000")
         HyperHdrFlat(reply.inputStream(), ByteArrayOutputStream(), 1500).register()

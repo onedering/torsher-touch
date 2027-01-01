@@ -8,7 +8,7 @@ internal class LightingCadence(private val lowPower: Boolean = false, private va
     private var lastRendered = 0
     private var lastDropped = 0
     private var severeWindows = 0
-    private var slowCopies = 0
+    private val copyCosts = CaptureCostWindow()
     private var healthyMs = 0L
 
     /** The decoder counters are cumulative and may reset when the decoder changes. */
@@ -27,7 +27,7 @@ internal class LightingCadence(private val lowPower: Boolean = false, private va
         if (reset) {
             slowDown(NORMAL_INTERVAL_MS)
             severeWindows = 0
-            slowCopies = 0
+            copyCosts.reset()
             if (elapsedMs < 0) suspendedUntilMs = Long.MIN_VALUE
             return
         }
@@ -49,11 +49,11 @@ internal class LightingCadence(private val lowPower: Boolean = false, private va
     }
 
     fun captured(durationNs: Long) {
-        slowCopies = if (durationNs >= SLOW_COPY_NS) (slowCopies + 1).coerceAtMost(4) else 0
+        copyCosts.record(durationNs)
         when {
-            durationNs >= VERY_SLOW_COPY_NS || slowCopies >= 4 -> slowDown(SLOW_INTERVAL_MS)
-            slowCopies >= 2 -> slowDown(REDUCED_INTERVAL_MS)
-            slowCopies > 0 -> healthyMs = 0L
+            copyCosts.overBudget || copyCosts.consecutiveSlowCopies >= 4 -> slowDown(SLOW_INTERVAL_MS)
+            copyCosts.consecutiveSlowCopies >= 2 -> slowDown(REDUCED_INTERVAL_MS)
+            copyCosts.consecutiveSlowCopies > 0 -> healthyMs = 0L
         }
     }
 
@@ -96,7 +96,38 @@ internal class LightingCadence(private val lowPower: Boolean = false, private va
         const val MAX_WINDOW_MS = 1_500L
         const val RECOVERY_MS = 2_000L
         const val SUSPEND_MS = 5_000L
+    }
+}
+
+/** Bound cumulative copy time even when quick copies interrupt a series of slow ones. */
+internal class CaptureCostWindow {
+    private val recent = LongArray(4)
+    private var next = 0
+    private var totalNs = 0L
+    var consecutiveSlowCopies = 0
+        private set
+
+    val overBudget: Boolean get() = totalNs >= COPY_BUDGET_NS
+
+    fun record(durationNs: Long) {
+        val cost = durationNs.coerceIn(0L, COPY_BUDGET_NS)
+        totalNs += cost - recent[next]
+        recent[next] = cost
+        next = (next + 1) % recent.size
+        consecutiveSlowCopies = if (cost >= SLOW_COPY_NS) {
+            (consecutiveSlowCopies + 1).coerceAtMost(recent.size)
+        } else 0
+    }
+
+    fun reset() {
+        recent.fill(0L)
+        next = 0
+        totalNs = 0L
+        consecutiveSlowCopies = 0
+    }
+
+    private companion object {
         const val SLOW_COPY_NS = 20_000_000L
-        const val VERY_SLOW_COPY_NS = 100_000_000L
+        const val COPY_BUDGET_NS = 100_000_000L
     }
 }

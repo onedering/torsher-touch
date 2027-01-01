@@ -33,6 +33,7 @@
   <string name="nav_switch">Сменить профиль</string>
   <string name="nav_media">Медиатека</string>
   <string name="nav_manage">Управление</string>
+  <string name="profile_pair_device">Подключить устройство</string>
   <string name="nav_viewer">Зритель</string>
   <string name="stats_watched">Просмотрено</string>
   <string name="stats_watchlist">Буду смотреть</string>

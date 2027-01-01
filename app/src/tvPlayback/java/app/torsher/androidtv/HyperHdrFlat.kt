@@ -16,7 +16,7 @@ internal class HyperHdrFlat(
     origin: String = TV_ORIGIN,
 ) {
     constructor(input: InputStream, output: OutputStream, replyTimeoutMs: Int) :
-        this(LightingExchange(input, LightingReplyTimeout(replyTimeoutMs)), output)
+        this(LightingExchange(input, LightingReplyTimeouts(replyTimeoutMs)), output)
 
     private val originBytes = origin.encodeToByteArray()
     private val request = ByteBuffer.allocate(RGB_BYTES + 128).order(ByteOrder.LITTLE_ENDIAN)
@@ -67,7 +67,7 @@ internal class HyperHdrFlat(
         request.putOffset(root + 8, request.buildCommand())
         val end = request.position()
         request.putInt(0, Integer.reverseBytes(end - 4))
-        io.request(write = {
+        io.request(isFrame = command == IMAGE, write = {
             output.write(request.array(), 0, end)
             output.flush()
         }) { expectReply(expectedPriority) }

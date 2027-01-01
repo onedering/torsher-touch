@@ -109,7 +109,7 @@ internal suspend fun <T> whileStreaming(clear: () -> Unit, stream: suspend () ->
     }
 }
 
-internal class LightingReplyTimeout(initialMs: Int = 3500) {
+internal class LightingReplyTimeout(initialMs: Int) {
     var millis = initialMs
         private set
 
@@ -123,10 +123,16 @@ internal class LightingReplyTimeout(initialMs: Int = 3500) {
     }
 }
 
+// Quick control replies must not shrink a frame deadline learned before reconnecting.
+internal class LightingReplyTimeouts(initialMs: Int = 3500) {
+    val command = LightingReplyTimeout(initialMs)
+    val frame = LightingReplyTimeout(initialMs)
+}
+
 // One deadline for the entire reply. Short socket read slices let cancellation interrupt an ACK.
 internal class LightingExchange(
     source: InputStream,
-    private val timeout: LightingReplyTimeout,
+    private val timeouts: LightingReplyTimeouts,
     private val job: Job? = null,
     private val nowNs: () -> Long = System::nanoTime,
 ) {
@@ -152,11 +158,12 @@ internal class LightingExchange(
         }
     }
 
-    fun <T> request(write: () -> Unit, read: () -> T): T {
+    fun <T> request(isFrame: Boolean = false, write: () -> Unit, read: () -> T): T {
         if (!cleaningUp) job?.ensureActive()
         if (!usable) throw IOException("A failed HyperHDR exchange requires a fresh connection")
         usable = false
         write()
+        val timeout = if (isFrame) timeouts.frame else timeouts.command
         val started = nowNs()
         deadline = started + timeout.millis * 1_000_000L
         try {
@@ -206,9 +213,10 @@ internal class HyperHdrConnection(
     socket: Socket,
     val lease: LightingLease? = null,
     job: Job? = null,
-    timeout: LightingReplyTimeout = LightingReplyTimeout(),
+    timeouts: LightingReplyTimeouts = LightingReplyTimeouts(),
+    nowNs: () -> Long = System::nanoTime,
 ) {
-    private val exchange = LightingExchange(socket.getInputStream(), timeout, job)
+    private val exchange = LightingExchange(socket.getInputStream(), timeouts, job, nowNs)
     private val input = exchange.input.buffered()
     private val output = socket.getOutputStream()
     private var transaction = 0
@@ -216,7 +224,9 @@ internal class HyperHdrConnection(
 
     private fun request(command: String, data: JSONObject = JSONObject()): JSONObject {
         data.put("command", command).put("tan", ++transaction)
-        return exchange.request(write = { output.write((data.toString() + "\n").toByteArray()) }) {
+        return exchange.request(isFrame = command == "image", write = {
+            output.write((data.toString() + "\n").toByteArray())
+        }) {
             val bytes = java.io.ByteArrayOutputStream()
             while (true) {
                 if (bytes.size() >= 256 * 1024) throw IOException("HyperHDR response limit")
@@ -290,7 +300,7 @@ internal suspend fun checkHyperHdr(host: String): Boolean = withHyperHdr(host) {
 internal suspend fun withHyperHdr(
     host: String,
     lease: LightingLease? = null,
-    timeout: LightingReplyTimeout = LightingReplyTimeout(),
+    timeouts: LightingReplyTimeouts = LightingReplyTimeouts(),
     send: suspend (HyperHdrConnection) -> Unit,
 ): Boolean {
     if (!isHyperHdrHost(host)) return false
@@ -300,7 +310,7 @@ internal suspend fun withHyperHdr(
                 socket.soTimeout = READ_SLICE_MS
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(host, 19444), CONNECT_TIMEOUT_MS)
-                val receiver = HyperHdrConnection(socket, lease, currentCoroutineContext()[Job], timeout)
+                val receiver = HyperHdrConnection(socket, lease, currentCoroutineContext()[Job], timeouts)
                 receiver.handshake()
                 currentCoroutineContext().ensureActive()
                 whileStreaming(receiver::clear) { send(receiver) }
@@ -323,7 +333,7 @@ internal class LightingTransport(
     private val clockMs: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val open: () -> Socket = { Socket() },
 ) {
-    private val flatTimeout = LightingReplyTimeout()
+    private val flatTimeouts = LightingReplyTimeouts()
     private var retryAt: Long? = null
     private var retryDelay = 15_000L
 
@@ -338,7 +348,7 @@ internal class LightingTransport(
                     socket.soTimeout = READ_SLICE_MS
                     socket.tcpNoDelay = true
                     socket.connect(InetSocketAddress(host, HYPERHDR_FLAT_PORT), CONNECT_TIMEOUT_MS)
-                    val exchange = LightingExchange(socket.getInputStream(), flatTimeout, currentCoroutineContext()[Job])
+                    val exchange = LightingExchange(socket.getInputStream(), flatTimeouts, currentCoroutineContext()[Job])
                     val flat = HyperHdrFlat(exchange, socket.getOutputStream(), json.lease?.origin ?: TV_ORIGIN)
                     flat.register()
                     registered = true

@@ -33,6 +33,7 @@
   <string name="nav_switch">Switch profile</string>
   <string name="nav_media">Library</string>
   <string name="nav_manage">Management</string>
+  <string name="profile_pair_device">Connect device</string>
   <string name="nav_viewer">Viewer</string>
   <string name="stats_watched">Watched</string>
   <string name="stats_watchlist">Watchlist</string>

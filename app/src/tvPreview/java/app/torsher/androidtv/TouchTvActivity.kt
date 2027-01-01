@@ -65,18 +65,12 @@ class TouchTvActivity : ComponentActivity() {
     private val shelves by lazy { LauncherShelves(this) }
     private var launcherKey: String? = null
     private var syncJob: Job? = null
+    private var launcherRemoval: Job? = null
     private var dialogOptions by mutableStateOf<TvOptions?>(null)
 
     private fun openOptions(api: NativeCatalog) {
         lifecycleScope.launch {
-            val current = try {
-                shelves.forProfile(api)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Offline profile verification must never grant history permission.
-                shelves.options().copy(channel = false, resume = false)
-            }
+            val current = shelves.forProfile(api)
             if (catalog === api && navigation.menuOpen) dialogOptions = current
         }
     }
@@ -108,7 +102,7 @@ class TouchTvActivity : ComponentActivity() {
                     return@launch
                 }
                 if (save != null) {
-                    val ok = shelves.save(api, save)
+                    val ok = shelves.saveShelfOptions(api, save)
                     if (!ok) Toast.makeText(this@TouchTvActivity, R.string.tv_unavailable, Toast.LENGTH_LONG).show()
                 } else {
                     delay(1200)
@@ -128,8 +122,11 @@ class TouchTvActivity : ComponentActivity() {
     private fun withdrawLauncher() {
         syncJob?.cancel()
         launcherKey = null
-        if (shelves.options().enabled || shelves.pendingRemoval) lifecycleScope.launch { shelves.clear() }
+        if (shelves.options().enabled || shelves.pendingRemoval) removeLauncherCards()
     }
+
+    private fun removeLauncherCards(): Job = launcherRemoval?.takeIf { it.isActive }
+        ?: lifecycleScope.launch { shelves.clear() }.also { launcherRemoval = it }
 
     // Ответ прежней проверки, которую отменили «Сменить адрес», игнорируется
     private var attempt = 0
@@ -138,7 +135,7 @@ class TouchTvActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         launcherKey = if (savedInstanceState == null) LauncherShelves.key(intent) else null
-        if (shelves.pendingRemoval) lifecycleScope.launch { shelves.clear() }
+        if (shelves.pendingRemoval) removeLauncherCards()
         ArtworkCache.install(applicationContext)
         shell = ComposeView(this).apply { setContent { TvContent() } }
         // Видео рисуется под витриной: поверхность — нижний слой окна
@@ -217,8 +214,11 @@ class TouchTvActivity : ComponentActivity() {
             if (initial != null) {
                 TvOptionsDialog(initial, close = { dialogOptions = null }) { next ->
                     dialogOptions = null
+                    shelves.savePlayerOptions(next)
                     showcase?.view?.evaluateJavascript(next.script(), null)
-                    syncLauncher(next)
+                    if (next.canEditShelves && (next.resume != initial.resume || next.channel != initial.channel)) {
+                        syncLauncher(next)
+                    }
                 }
             } else if (navigation.menuOpen) {
                 // A separate window keeps D-pad input in the sheet while the storefront stays visible.
@@ -275,15 +275,20 @@ class TouchTvActivity : ComponentActivity() {
     /** Сохранённый адрес проверяем и открываем сразу */
     private fun start() {
         val saved = store.load()
-        if (saved != null) selectAccount(saved, startup = true) { connect(saved) } else showAddress()
+        if (saved != null) selectAndConnect(saved, startup = true) else showAddress()
     }
 
     private fun switchAccount() {
         val saved = store.load() ?: return
-        selectAccount(saved, startup = false) {
-            withdrawLauncher()
+        selectAndConnect(saved, startup = false)
+    }
+
+    private fun selectAndConnect(base: String, startup: Boolean) {
+        val previousAccount = TouchAccounts(this, base).current.id
+        selectAccount(base, startup) {
+            if (shelves.onAccountSelected(base, previousAccount)) launcherKey = null
             closeShowcase()
-            connect(saved)
+            connect(base)
         }
     }
 
@@ -298,6 +303,9 @@ class TouchTvActivity : ComponentActivity() {
         screen.value = ShellScreen.Connecting(base)
 
         lifecycleScope.launch {
+            // Withdraw the previous account's cards even if the server never answers.
+            if (shelves.pendingRemoval) removeLauncherCards().join()
+            if (current != attempt) return@launch
             val result = checkServer(base, reconnect = base == store.load())
             if (current != attempt) return@launch
 

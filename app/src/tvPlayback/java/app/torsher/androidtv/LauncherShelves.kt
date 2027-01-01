@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.edit
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,15 +24,15 @@ internal data class TvOptions(
     val intro: Boolean = false, val credits: Boolean = false, val viewerKey: String = "",
 ) {
     val enabled get() = channel || resume
+    val canEditShelves get() = viewerKey.isNotEmpty()
     fun script() = "window.ttSkipSegments && window.ttSkipSegments($intro,$credits)"
 }
 
 internal data class ShelfEntry(val data: JSONObject, val resume: Boolean) {
     val id = data.homeId()
     val keyPrefix = if (resume) "resume" else "title"
-    val picture = listOf("image", "backdrop", "poster").firstNotNullOfOrNull {
-        data.valueOfField(it).ifBlank { null }
-    }.orEmpty()
+    val previewPaths = listOf("image", "backdrop", "poster")
+        .mapNotNull { launcherPreviewPath(data.valueOfField(it)) }.distinct()
     val episode = if (resume) data.optInt("episode").coerceAtLeast(0) else 0
     val season = if (resume) data.optInt("season").coerceAtLeast(0) else 0
     fun millis(name: String): Int = if (resume) (data.optDouble(name, 0.0) * 1000).toInt().coerceAtLeast(0) else 0
@@ -90,14 +91,34 @@ internal class LauncherShelves(context: Context) {
 
     val pendingRemoval get() = prefs.getBoolean("pendingRemoval", false)
 
+    fun onAccountSelected(base: String, previousAccount: String): Boolean {
+        if (TouchAccounts(app, base).current.id == previousAccount) return false
+        if (options().enabled) markForRemoval()
+        return true
+    }
+
     suspend fun forProfile(api: NativeCatalog): TvOptions {
-        val viewer = scope(api, api.viewer(keepGuest = true))
+        val viewer = try {
+            scope(api, api.viewer(keepGuest = true))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ""
+        }
         val current = options().copy(viewerKey = viewer)
-        if (viewer == prefs.getString("owner", null)) return current
+        if (current.canEditShelves && viewer == prefs.getString("owner", null)) return current
         return current.copy(channel = false, resume = false)
     }
 
-    suspend fun save(api: NativeCatalog, next: TvOptions): Boolean {
+    fun savePlayerOptions(next: TvOptions) {
+        prefs.edit {
+            putBoolean("intro", next.intro)
+            putBoolean("credits", next.credits)
+        }
+    }
+
+    suspend fun saveShelfOptions(api: NativeCatalog, next: TvOptions): Boolean {
+        if (!next.canEditShelves) return false
         val before = options()
         val remove = pendingRemoval || before.enabled && (
             before.resume && !next.resume || before.channel && !next.channel ||
@@ -106,20 +127,19 @@ internal class LauncherShelves(context: Context) {
         // Commit withdrawals before any network request, including a partial opt-out.
         prefs.edit {
             putString("owner", if (next.enabled) next.viewerKey else "")
-            putBoolean("channel", next.channel && next.viewerKey.isNotEmpty())
-            putBoolean("resume", next.resume && next.viewerKey.isNotEmpty())
+            putBoolean("channel", next.channel)
+            putBoolean("resume", next.resume)
             putBoolean("pendingRemoval", remove)
-            putBoolean("intro", next.intro)
-            putBoolean("credits", next.credits)
         }
         if (remove && !clear()) return false
         if (!next.enabled) return true
-        if (next.viewerKey.isEmpty()) return false
         return update(api)
     }
 
+    private fun markForRemoval() = prefs.edit { putBoolean("pendingRemoval", true) }
+
     suspend fun clear(): Boolean {
-        prefs.edit { putBoolean("pendingRemoval", true) }
+        markForRemoval()
         return withContext(Dispatchers.IO) {
             lock.withLock {
                 publisher.publish(null, null).also { ok ->
@@ -163,7 +183,7 @@ internal class LauncherShelves(context: Context) {
                 val watch = mutableListOf<LauncherCard>()
                 for ((key, entry) in cards) {
                     currentCoroutineContext().ensureActive()
-                    val image = art.image(api, entry.picture) ?: continue
+                    val image = entry.previewPaths.firstNotNullOfOrNull { art.image(api, it) } ?: continue
                     val link = Intent(app, TouchTvActivity::class.java).apply {
                         action = Intent.ACTION_VIEW
                         data = Uri.Builder().scheme("torsher-touch").authority("home").appendPath(key).build()

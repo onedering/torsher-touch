@@ -213,6 +213,41 @@ class ThemeUiTest {
         }
     }
 
+    @Test fun beforePairingShowConnectionAndLocalPreferencesWithoutViewerActions() {
+        compose.runOnIdle {
+            val activity = compose.activity
+            var paired = false
+            val page = ProfilePage(activity, onPair = { paired = true })
+            fun absent(vararg ids: Int) {
+                val labels = ids.map { activity.getString(it) }
+                assertFalse(page.descendants.filterIsInstance<TextView>().any { it.text.toString() in labels })
+            }
+            absent(R.string.stats_watched, R.string.stats_watchlist, R.string.nav_viewer,
+                R.string.nav_switch, R.string.nav_media)
+            assertTrue(page.label(activity.getString(R.string.add_server)).isVisible)
+            page.openSettings()
+            absent(R.string.import_ratings, R.string.server_settings)
+            assertTrue(page.closeSettings())
+            assertTrue(page.label("Подключить устройство").performClick())
+            assertTrue(paired)
+        }
+    }
+
+    @Test fun recreatedProfileReturnsToPreferencesWithoutOldViewerData() {
+        compose.runOnIdle {
+            val activity = compose.activity
+            val old = ProfilePage(activity)
+            old.bind("""{"name":"First viewer"}""")
+            old.openPreferences()
+            val fresh = ProfilePage(activity)
+            fresh.openPreferences()
+            fresh.bind("""{"name":"Second viewer"}""")
+            assertTrue(fresh.closeSettings())
+            assertTrue(fresh.label("Second viewer").isVisible)
+            assertFalse(fresh.descendants.filterIsInstance<TextView>().any { it.text == "First viewer" })
+        }
+    }
+
     @Test fun settingsOwnTheThemeAndShortcutsAndReturnToTheSameProfile() {
         compose.runOnIdle {
             val actions = mutableListOf<TouchAction>()

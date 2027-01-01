@@ -33,7 +33,7 @@ internal fun allowsStockUrl(base: String, target: String): Boolean = runCatching
 /** Both pages are isolated from the native player bridge. */
 class AdminPage @JvmOverloads constructor(
     context: android.content.Context,
-    private val stock: Boolean = false,
+    internal val stock: Boolean = false,
     private val close: () -> Unit = {},
 ) : FrameLayout(context), DefaultLifecycleObserver {
     private val activity = requireNotNull(context as? androidx.activity.ComponentActivity)

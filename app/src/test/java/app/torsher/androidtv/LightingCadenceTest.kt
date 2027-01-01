@@ -81,6 +81,28 @@ class LightingCadenceTest {
         assertFalse(cadence.isSuspended(nowMs))
     }
 
+    @Test fun alternatingSlowCopiesSlowLightingUntilCleanCopiesAndPlaybackRecover() {
+        repeat(4) { sample(renderedFrames = 12) }
+        assertEquals(84L, cadence.intervalMs(nowMs))
+        cadence.captured(80_000_000L)
+        cadence.captured(5_000_000L)
+        assertEquals(84L, cadence.intervalMs(nowMs))
+        cadence.captured(80_000_000L)
+        assertEquals(500L, cadence.intervalMs(nowMs))
+
+        repeat(8) {
+            cadence.captured(if (it % 2 == 0) 5_000_000L else 80_000_000L)
+            sample(renderedFrames = 12)
+        }
+        assertEquals(500L, cadence.intervalMs(nowMs))
+        repeat(4) { cadence.captured(5_000_000L) }
+        repeat(12) {
+            cadence.captured(5_000_000L)
+            sample(renderedFrames = 12)
+        }
+        assertEquals(84L, cadence.intervalMs(nowMs))
+    }
+
     @Test fun aVerySlowCopyImmediatelyCapsCaptureAtTwoHz() {
         cadence.captured(100_000_000L)
         assertEquals(500L, cadence.intervalMs(nowMs))

@@ -1,6 +1,7 @@
 <resources>
   <string name="tv_options">Главный экран и плеер</string>
   <string name="tv_privacy_home">Названия и обложки будут видны всем на телевизоре. Полки привязаны к текущему профилю. Отображение зависит от лаунчера.</string>
+  <string name="tv_shelves_unverified">Настройки полок доступны после проверки профиля.</string>
   <string name="tv_watch_next">Продолжить просмотр на ТВ</string>
   <string name="tv_own_channel">Подборка Touch TV</string>
   <string name="tv_skip_notice">Автопропуск работает только там, где сервер показывает кнопку пропуска.</string>

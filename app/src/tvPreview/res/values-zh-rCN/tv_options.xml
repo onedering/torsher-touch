@@ -1,6 +1,7 @@
 <resources>
   <string name="tv_options">电视主屏幕和播放</string>
   <string name="tv_privacy_home">所有电视用户均可看到这些标题和封面。仅用于当前个人资料。是否显示取决于启动器。</string>
+  <string name="tv_shelves_unverified">验证个人资料后才能更改电视主屏幕的内容栏设置。</string>
   <string name="tv_watch_next">在电视上继续观看</string>
   <string name="tv_own_channel">Touch TV 推荐</string>
   <string name="tv_skip_notice">仅当服务器提供跳过按钮时才会自动跳过。</string>

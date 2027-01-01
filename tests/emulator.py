@@ -21,14 +21,29 @@ def shell(*args):
     return adb("shell", *args)
 
 
+def restore_rotation(landscape):
+    # AVD startup and density changes can both reset the user's rotation lock.
+    # Do not override app orientation when the emulator already has the right lock.
+    wanted = "1" if landscape else "0"
+    if "lock " + wanted in shell("wm", "user-rotation"):
+        return False
+    shell("wm", "user-rotation", "lock", wanted)
+    return True
+
+
 def capture(name, *, landscape=False):
     # UIAutomator can report the new rotation before the compositor switches buffers.
     deadline = time.monotonic() + 6
+    restored = False
     while True:
         png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
         width, height = struct.unpack(">II", png[16:24])
         if name == "failure" or (width > height) == landscape or time.monotonic() >= deadline:
             break
+        if not restored and restore_rotation(landscape):
+            restored = True
+            form(landscape=landscape, error=name == "validation")
+            deadline = time.monotonic() + 6
         time.sleep(0.3)
     (REPORTS / f"{name}.png").write_bytes(png)
     print(f"{name}: {width}x{height}", flush=True)
@@ -80,6 +95,8 @@ def form(*, landscape=False, error=False):
         if field is not None and rotated == landscape and "Connect" in texts:
             if not error or any("like 192.168.1.10" in text for text in texts):
                 return field
+        if rotated != landscape:
+            restore_rotation(landscape)
         time.sleep(0.5)
     print("Display rotation:", tree.get("rotation"), "field:", field is not None, "labels:", texts)
     raise RuntimeError(f"Form not ready (landscape={landscape}, validation={error})")
@@ -118,8 +135,7 @@ def check(apk):
     form()
     # The AVD sometimes restores landscape after the tablet density change.
     # Reassert the requested rotation, and still check both the form and PNG.
-    if "lock 0" not in shell("wm", "user-rotation"):
-        shell("wm", "user-rotation", "lock", "0")
+    if restore_rotation(False):
         form()
     capture("tablet-portrait")
     shell("wm", "size", "reset")

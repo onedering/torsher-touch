@@ -154,6 +154,58 @@ class HyperHdrTest {
         assertEquals(0L, gate.next(frame.copy(releaseNs = Long.MAX_VALUE), 0L))
     }
 
+    @Test fun decoderCountersRecoverMissingMetadataWithoutReplayingStalledFrames() {
+        val gate = VideoSampleGate()
+        val late = NativeFrame(14, null, 0)
+        assertNull(gate.next(null, 2_000_000_000, 20))
+        assertEquals(0L, gate.next(null, 2_500_000_000, 32))
+        assertNull(gate.next(late, 2_600_000_000))
+        assertNull(gate.next(late, 3_000_000_000, 32))
+        assertNull(gate.next(null, 3_500_000_000, 1))
+        assertEquals(0L, gate.next(late, 4_000_000_000, 13))
+        val normal = NativeFrame(42, null, 4_001_000_000)
+        assertEquals(1L, gate.next(normal, 4_000_000_000))
+        assertNull(gate.next(normal, 4_500_000_000, 24))
+        assertEquals(0L, gate.next(normal, 5_000_000_000, 36))
+    }
+
+    @Test fun conversionFallbackIsBoundedAndNeverChangesTheSource() {
+        val target = CaptureTarget()
+        repeat(5) {
+            assertFalse(target.record(PixelCopy.ERROR_SOURCE_INVALID))
+            assertFalse(target.record(PixelCopy.ERROR_SOURCE_NO_DATA))
+        }
+        assertFalse(target.record(PixelCopy.ERROR_UNKNOWN))
+        assertFalse(target.record(PixelCopy.SUCCESS))
+        assertFalse(target.record(PixelCopy.ERROR_DESTINATION_INVALID))
+        assertTrue(target.record(PixelCopy.ERROR_UNKNOWN))
+        assertTrue(target.halfFloat)
+        assertFalse(target.record(PixelCopy.ERROR_UNKNOWN))
+        assertTrue(target.record(PixelCopy.ERROR_UNKNOWN))
+        assertFalse(target.halfFloat)
+        repeat(5) { assertFalse(target.record(PixelCopy.ERROR_UNKNOWN)) }
+    }
+
+    @Test fun newPlaybackDoesNotReportPreviousSuccessfulSampleOnCaptureFailure() {
+        val old = HyperHdrStats(false)
+        old.acknowledged(0, 0, 0)
+        old.acknowledged(0, 2_000_000_000L, 2_000_000_000L)
+        val status = LightingStatus()
+        HyperHdrStats.start(status)
+        assertNull(HyperHdrStats.last)
+        status.connected()
+        assertEquals(LightingStatus.Issue.NO_VIDEO, status.issue)
+        status.copyStarted()
+        status.copyFailed(PixelCopy.ERROR_SOURCE_INVALID)
+        assertEquals(LightingStatus.Issue.COPY_FAILED, status.issue)
+        assertEquals(0, status.captured)
+        status.copied()
+        assertEquals(LightingStatus.Issue.NO_DELIVERY, status.issue)
+        status.sent()
+        assertNull(status.issue)
+        assertEquals(1, status.delivered)
+    }
+
     @Test fun oldFastPreferenceDoesNotForceTextureBeforeHdrTracksAreKnown() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("hyperhdr", 0)

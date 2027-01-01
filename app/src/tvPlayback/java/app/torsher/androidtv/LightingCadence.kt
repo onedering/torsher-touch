@@ -31,7 +31,7 @@ internal class LightingCadence(private val lowPower: Boolean = false, private va
             if (elapsedMs < 0) suspendedUntilMs = Long.MIN_VALUE
             return
         }
-        if (isSuspended(nowMs) || previousMs != null && isSuspended(previousMs)) return
+        if (isSuspended(nowMs) || isSuspended(previousMs)) return
 
         // Use both an absolute count and a share to avoid suspending on an isolated drop.
         val severeDrops = droppedDelta >= 2 && droppedDelta * 5 >= renderedDelta + droppedDelta

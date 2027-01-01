@@ -1,4 +1,11 @@
 <resources>
+  <string name="tv_light_counts">上次会话采集 %1$d 帧，已确认 %2$d 帧。</string>
+  <string name="tv_light_connection">尚未确认 HyperHDR 连接。请检查地址和优先级 150。</string>
+  <string name="tv_light_no_video">解码器尚未提供新帧。</string>
+  <string name="tv_light_copying">尚未完成帧复制。</string>
+  <string name="tv_light_copy_error">Android 无法复制帧。错误代码 %1$d。</string>
+  <string name="tv_light_no_delivery">已采集帧，正在等待 HyperHDR 确认。</string>
+  <string name="tv_light_overload">视频丢帧，采集暂停。</string>
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">启用后，Touch TV 会在播放期间将播放器中的缩小视频帧发送到这台 HyperHDR 设备。视频帧在本地网络中以未加密方式传输，仅留在本地网络中。这台电视上的所有已保存账号共用此设置。</string>
   <string name="tv_hyperhdr_enable">播放时发送视频帧</string>

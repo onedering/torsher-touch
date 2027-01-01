@@ -11,6 +11,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EcoDeliveryTest {
+    @Test fun missingFilmEventsStillAllowAProgressCheckAndReturnToFrameMatching() = runBlocking {
+        val events = MutableStateFlow<NativeFrame?>(null)
+        val seen = CompletableDeferred<Unit>()
+        val resumed = CompletableDeferred<Unit>()
+        val job = launch {
+            streamLatestFrames(interval = { 5L }, sequential = true, frameEvents = events, capture = {
+                if (events.value == null) seen.complete(Unit) else resumed.complete(Unit)
+                null
+            }) { error("No image sampled") }
+        }
+        try {
+            withTimeout(5_000) {
+                seen.await()
+                events.value = NativeFrame(20L, null)
+                resumed.await()
+            }
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
     @Test fun filmModeWaitsForNewFramesAndSkipsBackloggedSamples() = runBlocking {
         val events = MutableStateFlow<NativeFrame?>(null)
         val seen = mutableListOf<Long>()

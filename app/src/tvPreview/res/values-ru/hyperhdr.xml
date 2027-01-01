@@ -1,4 +1,11 @@
 <resources>
+  <string name="tv_light_counts">За последний сеанс захвачено %1$d кадров, подтверждено %2$d.</string>
+  <string name="tv_light_connection">Не удалось подтвердить соединение с HyperHDR. Проверь адрес и приоритет 150.</string>
+  <string name="tv_light_no_video">От декодера пока нет новых кадров.</string>
+  <string name="tv_light_copying">Копирование кадра ещё не завершилось.</string>
+  <string name="tv_light_copy_error">Android не смог скопировать кадр. Код ошибки %1$d.</string>
+  <string name="tv_light_no_delivery">Кадры захвачены. Подтверждения от HyperHDR пока нет.</string>
+  <string name="tv_light_overload">Захват приостановлен из-за пропуска кадров видео.</string>
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">Если включить отправку, Touch TV будет передавать уменьшенные кадры из своего плеера на это устройство HyperHDR во время просмотра. Кадры передаются без шифрования и остаются в локальной сети. Настройка общая для всех сохранённых аккаунтов на этом телевизоре.</string>
   <string name="tv_hyperhdr_enable">Отправлять кадры во время просмотра</string>

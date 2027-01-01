@@ -122,6 +122,20 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Label(stringResource(R.string.tv_hyperhdr), 23, Modifier.semantics { heading() }, bold = true)
+            HyperHdrStats.status?.let { last ->
+                val info = when (last.issue) {
+                    LightingStatus.Issue.CONNECTION -> stringResource(R.string.tv_light_connection)
+                    LightingStatus.Issue.NO_VIDEO -> stringResource(R.string.tv_light_no_video)
+                    LightingStatus.Issue.COPYING -> stringResource(R.string.tv_light_copying)
+                    LightingStatus.Issue.COPY_FAILED -> stringResource(R.string.tv_light_copy_error, last.copyError)
+                    LightingStatus.Issue.NO_DELIVERY -> stringResource(R.string.tv_light_no_delivery)
+                    LightingStatus.Issue.OVERLOAD -> stringResource(R.string.tv_light_overload)
+                    null -> null
+                }
+                Label(stringResource(R.string.tv_light_counts, last.captured, last.delivered), 15,
+                    color = Palette.muted, lines = Int.MAX_VALUE)
+                if (info != null) Label(info, 15, color = Gold, lines = Int.MAX_VALUE)
+            }
             Label(stringResource(R.string.tv_hyperhdr_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
             TvSettingToggle(stringResource(R.string.tv_hyperhdr_enable), enabled, Modifier.focusRequester(first)) {
                 enabled = it

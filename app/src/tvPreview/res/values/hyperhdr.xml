@@ -1,4 +1,11 @@
 <resources>
+  <string name="tv_light_counts">Last session · %1$d frames captured, %2$d acknowledged.</string>
+  <string name="tv_light_connection">HyperHDR connection unconfirmed. Check the address and priority 150.</string>
+  <string name="tv_light_no_video">No new frames from the decoder yet.</string>
+  <string name="tv_light_copying">Frame copy has not finished.</string>
+  <string name="tv_light_copy_error">Android could not copy a frame. Error code %1$d.</string>
+  <string name="tv_light_no_delivery">Frames captured. Waiting for confirmation from HyperHDR.</string>
+  <string name="tv_light_overload">Capture paused because video frames were dropped.</string>
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">When enabled, Touch TV sends small video frames from its player to this HyperHDR device during playback. Frames travel unencrypted over your local network and stay on that network. All saved accounts on this TV share this setting.</string>
   <string name="tv_hyperhdr_enable">Send frames during playback</string>

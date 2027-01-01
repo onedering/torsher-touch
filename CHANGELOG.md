@@ -1,5 +1,25 @@
 # История изменений
 
+## [1.12.0-005](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-005) · 1 января 2027
+
+### Русский
+
+- Один выпуск для трёх устройств. Выбери **Torsher-Touch-1.12.0-005.apk** для телефона или планшета, **Torsher-Touch-TV-1.12.0-005.apk** для Android TV или **Touch-VR-1.12.0-005.apk** для Meta Quest 3 и 3S. Сервер Torsher 1.12.0 менять не нужно.
+- **Torsher Virtual Touch** сохраняет пакет и подпись Touch VR. Установи 005 вручную поверх 002 один раз. Следующие версии можно скачать через **Профиль → О программе → Обновить приложение**. В шлеме потребуется системное подтверждение.
+- **3D на Quest.** В выборе источника нажми «3D», чтобы отобрать найденные раздачи с пометками 3D, SBS, OU или Top/Bottom в названии. Повторное нажатие вернёт весь список. Формат стереопары в кинотеатре задаётся отдельно. [Инструкция для Quest](https://github.com/onedering/torsher-touch/blob/v1.12.0-005/docs/vr/README.md)
+- **Touch TV.** На нативной главной появились персональные рекомендации. Поиск, «Моё», подбор и карточки доступны с пульта. При возврате из карточки восстанавливается фокус. Для выбора источников и части настроек используется интерфейс сервера.
+- **HyperHDR.** Добавлено восстановление захвата при пропуске сигналов кадра. Счётчики помогают отличить проблемы захвата от задержек отправки.
+- На телефоне обновление доступно в разделе «Профиль → О программе», на ТВ в меню Touch. Все три клиента проверяют файл, пакет, версию и сертификат. Установку на реальном Quest, пространственный вывод и подсветку при 4K HDR на физическом ТВ ещё предстоит проверить.
+
+### English
+
+- One release for three devices. Choose **Torsher-Touch-1.12.0-005.apk** for phones and tablets, **Torsher-Touch-TV-1.12.0-005.apk** for Android TV, or **Touch-VR-1.12.0-005.apk** for Meta Quest 3 and 3S. No change to your Torsher 1.12.0 server is required.
+- **Torsher Virtual Touch** keeps the original Touch VR package and signer. Install 005 manually over 002 once. For future releases, use **Profile → About → Update app** and confirm installation in the system dialog.
+- **3D on Quest.** Tap 3D in the source picker to filter the current results by title markers such as 3D, SBS, OU or Top/Bottom. Tap again to restore the full list. Stereo playback format is a separate cinema setting. [Quest guide](https://github.com/onedering/torsher-touch/blob/v1.12.0-005/docs/vr/README.md#english)
+- **Touch TV.** The native home screen now includes personal recommendations. Use the remote to search, browse your library and picks, and open details. Returning from a title restores focus. Source selection and some settings still use the server interface.
+- **HyperHDR.** Capture can recover from missing frame signals. Counters help distinguish capture stalls from delivery delays.
+- Update from Profile → About on mobile or the Touch menu on TV. All three clients check the download, package, version and signature. Headset installation, spatial output and 4K HDR lighting on a physical TV still need device testing.
+
 ## [1.12.0-004](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-004) · 1 января 2027
 
 ### Русский
@@ -75,6 +95,24 @@
 - **HyperHDR on TV.** During playback, the last color can stay visible for up to 60 seconds if capture or transmission stalls. The color may change sooner if HyperHDR clears the disconnected input. Touch TV requests an immediate clear of its own input when you pause or exit.
 - Touch TV retries its own input after a connection error. If another input occupies the priority, Touch TV waits for it to become available. The JSON reply timeout is now 6 seconds.
 - This Touch TV test update installs over beta5 or beta6. Color hold, reconnection, and clearing on pause or exit still need to be verified on a physical TV with HyperHDR.
+
+## [Touch VR 1.12.0-002](https://github.com/onedering/torsher-touch/releases/tag/vr-v1.12.0-002) · 29 декабря 2026
+
+### Русский
+
+- В кинотеатре открой **Экран → Формат видео**. Доступны обычный и изогнутый экран, панорамы 180° и 360° с равнопромежуточной развёрткой, горизонтальные и вертикальные стереопары (SBS и OU). Выбери полную или половинную упаковку и при необходимости поменяй ракурсы местами.
+- Автоматический режим учитывает метаданные Media3 и метки в доступном имени файла. Ручной выбор сохраняется для каждого файла библиотеки или раздачи на шлеме. «Сбросить на авто» удаляет его. Для комнат и временных источников выбор действует в текущем сеансе.
+- Установи **Touch-VR-1.12.0-002.apk** поверх 001. Используется прежний тестовый сертификат Touch. Обновлять сервер, телефон или ТВ не требуется.
+- Поддержка зависит от расширений OpenXR. Произвольные сетки VR180, FishEye и кубическая проекция пока не поддерживаются. Проверки CI охватывают геометрию, распознавание форматов, меню и Android-плеер. Пространственный вывод, глубину, управление и HDR предстоит проверить на физическом Quest.
+- [Инструкция](https://github.com/onedering/torsher-touch/blob/vr-v1.12.0-002/docs/vr/README.md)
+
+### English
+
+- In Cinema, open **Screen → Video format**. Choose a flat or curved screen, an equirectangular 180° or 360° panorama, or a side-by-side or over/under stereo pair. Select full or half packing and swap eyes if depth appears reversed.
+- Auto uses Media3 metadata and available filename markers. Manual choices stay on the headset for each library or torrent file. Reset to automatic clears the override. Room and temporary source choices last for the current session.
+- Install **Touch-VR-1.12.0-002.apk** over 001. This GitHub build keeps the existing Touch test signing certificate. No server, phone or TV update is required.
+- Available modes depend on OpenXR extensions. Custom VR180 meshes, fisheye and cube maps are unsupported. CI covers geometry, detection, controls and Android playback. Spatial output, depth, input and HDR still require physical Quest testing.
+- [Guide](https://github.com/onedering/torsher-touch/blob/vr-v1.12.0-002/docs/vr/README.md#english)
 
 ## [1.12.0-002-beta3](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta3) · 25 декабря 2026
 

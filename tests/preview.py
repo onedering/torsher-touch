@@ -9,25 +9,47 @@ import shutil
 import subprocess
 from zipfile import ZipFile
 
+import quest_package
+
 # Public certificate of the existing Preview installation.
 CERT = "429472041518ce04b6198f4bac952fdf4356b99398ca35fad90b2d98635516ea"
 DOWNLOADS = Path("downloads")
 BUILD = Path("app/build/outputs/apk")
+PHONE, TV, VR = "preview", "tvPreview", "vr"
+PACKAGES = {
+    PHONE: "local.torsher.touch",
+    TV: "local.torsher.touch.tv",
+    VR: quest_package.VR_PACKAGE,
+}
+PREFIXES = {PHONE: "Torsher-Touch", TV: "Torsher-Touch-TV", VR: "Touch-VR"}
 SERVER_PART = r"(?:0|[1-9][0-9]{0,5})"
 NUMBERED = re.compile(
     rf"({SERVER_PART}\.{SERVER_PART}\.{SERVER_PART})-((?!000)[0-9]{{3}})(?:-beta([1-9]|[1-8][0-9]|9[0-8]))?"
 )
 LAST_LEGACY_CODE = 101100099
+FIRST_UNIFIED_RELEASE = ((1, 12, 0), 5)
+LAST_STANDALONE_VR = {"versionName": "1.12.0-002", "versionCode": 2}
+INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"
+V1_SIGNATURE_ENTRY = re.compile(r"META-INF/(?:MANIFEST\.MF|[A-Z0-9_-]{1,8}\.(?:SF|RSA|DSA|EC))")
 
 
-def release_filename(version, code, tv):
-    prefix = "Torsher-Touch-TV" if tv else "Torsher-Touch"
+def unified(version):
+    numbered = NUMBERED.fullmatch(version)
+    if not numbered:
+        return False
+    base, revision, _ = numbered.groups()
+    return (tuple(map(int, base.split("."))), int(revision)) >= FIRST_UNIFIED_RELEASE
+
+
+def release_filename(version, code, variant):
+    prefix = PREFIXES[variant]
     if NUMBERED.fullmatch(version):
-        if not LAST_LEGACY_CODE < code <= 2_100_000_000:
+        minimum = 0 if variant == VR and not unified(version) else LAST_LEGACY_CODE
+        if not minimum < code <= 2_100_000_000:
             raise ValueError("Unexpected Android versionCode")
         return f"{prefix}-{version}.apk"
     # Keep offline review of the signed 1.11.0 and preview archives working.
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if variant == VR or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Unexpected APK version")
     major, minor, patch = map(int, version.split("."))
     number = code % 100
@@ -45,10 +67,10 @@ def identity(badging, filename):
         raise ValueError("Missing APK identity")
     package, raw_code, version = header.groups()
     code = int(raw_code)
-    tv = package == "local.torsher.touch.tv"
-    if not tv and package != "local.torsher.touch":
+    variant = next((name for name, value in PACKAGES.items() if value == package), None)
+    if variant is None:
         raise ValueError("Unexpected package")
-    if filename != release_filename(version, code, tv):
+    if filename != release_filename(version, code, variant):
         raise ValueError("Unexpected APK version")
     if "application-debuggable" in badging:
         raise ValueError("Debuggable APK")
@@ -56,9 +78,15 @@ def identity(badging, filename):
     allowed = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
                "android.permission.WAKE_LOCK", f"{package}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
     required = {"android.permission.INTERNET"}
-    if code >= 101100112:
-        required.add("android.permission.REQUEST_INSTALL_PACKAGES")
-    if tv and code >= 101100113:
+    if variant == VR:
+        required.update(quest_package.VR_PERMISSIONS)
+        if unified(version):
+            required.add(INSTALL_PERMISSION)
+        if not any(line.startswith(quest_package.PANEL) for line in badging.splitlines()):
+            raise ValueError("Missing Quest panel launcher")
+    elif code >= 101100112:
+        required.add(INSTALL_PERMISSION)
+    if variant == TV and code >= 101100113:
         required.add("com.android.providers.tv.permission.WRITE_EPG_DATA")
     if not required <= permissions or permissions - (allowed | required):
         raise ValueError(f"Review merged APK permissions: {sorted(permissions)}")
@@ -68,24 +96,33 @@ def identity(badging, filename):
             "permissions": sorted(permissions)}
 
 
+def android_tool(name):
+    sdk = os.environ.get("ANDROID_HOME")
+    return Path(sdk) / "build-tools/37.0.0" / name if sdk else Path(name)
+
+
 def inspect_apk(apk, filename):
-    aapt = Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0/aapt"
+    aapt = android_tool("aapt2" if filename.startswith("Touch-VR-") else "aapt")
     return identity(subprocess.check_output([aapt, "dump", "badging", apk], text=True), filename)
+
+
+def verify_certificate(apk, *options):
+    certs = subprocess.check_output([android_tool("apksigner"), "verify", "--print-certs", *options, apk], text=True)
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$", certs, re.M)
+    if signers != [CERT]:
+        raise ValueError("APK certificate changed")
 
 
 def verify_preview(apk, digest):
     if sha256(apk.read_bytes()).hexdigest() != digest:
         raise ValueError("APK SHA-256 mismatch")
-    tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0"
-    certs = subprocess.check_output([tools / "apksigner", "verify", "--print-certs", apk], text=True)
-    if set(re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", certs)) != {CERT}:
-        raise ValueError("APK certificate changed")
+    verify_certificate(apk)
     return {**inspect_apk(apk, apk.name), "filename": apk.name, "apkSHA256": digest,
             "previewCertificateSHA256": CERT}
 
 
 def review(apk):
-    entries = [line.split() for line in (DOWNLOADS / "SHA256SUMS.txt").read_text().splitlines() if line.strip()]
+    entries = [line.split() for line in manifest()]
     matches = [digest for digest, name in entries if name == apk.name]
     if len(matches) != 1:
         raise ValueError("Need one exact filename in downloads/SHA256SUMS.txt")
@@ -102,31 +139,70 @@ def payload(apk):
                 if entry.filename != "META-INF/version-control-info.textproto"}
 
 
-def built_apk(build, tv):
-    build = build / ("tvPreview" if tv else "preview")
+def check_payload(build_apk, signed_apk, *, unsigned_vr=False):
+    built, signed = payload(build_apk), payload(signed_apk)
+    changed = sorted(name for name in built.keys() | signed.keys() if built.get(name) != signed.get(name))
+    if not changed:
+        return
+    if unsigned_vr and all(name not in built and V1_SIGNATURE_ENTRY.fullmatch(name) for name in changed):
+        # Verify the retained signer using API 23, which only supports v1 APK signatures.
+        verify_certificate(signed_apk, "--min-sdk-version", "23", "--max-sdk-version", "23")
+        return
+    raise ValueError(f"Signed APK differs from the CI build in {len(changed)} entries: {changed[:5]}")
+
+
+def built_apk(build, variant):
+    build = build / variant
     metadata = json.loads((build / "output-metadata.json").read_text())
     element, = metadata["elements"]
-    package = "local.torsher.touch.tv" if tv else "local.torsher.touch"
-    if metadata["applicationId"] != package:
+    if metadata["applicationId"] != PACKAGES[variant]:
         raise ValueError("Unexpected applicationId")
-    filename = release_filename(element["versionName"], element["versionCode"], tv)
-    return build / element["outputFile"], filename, element["versionCode"]
+    version, code = element["versionName"], element["versionCode"]
+    filename = release_filename(version, code, variant)
+    return build / element["outputFile"], filename, version, code
 
 
-def candidate(build, entry, tv=False):
-    path, expected, code = built_apk(build, tv)
+def release_builds(build):
+    phone = built_apk(build, PHONE)
+    _, _, version, _ = phone
+    builds = [phone, built_apk(build, TV)]
+    if unified(version):
+        builds.append(built_apk(build, VR))
+    return builds
+
+
+def check_build_identity(details, version, code):
+    if details["versionCode"] != code:
+        raise ValueError("APK versionCode differs from Gradle metadata")
+    if details["versionName"] != version:
+        raise ValueError("APK versionName differs from Gradle metadata")
+
+
+def check_apk_payload(apk, details):
+    if details["package"] == PACKAGES[VR]:
+        quest_package.verify_payload(apk, android_tool("zipalign"))
+
+
+def audit_build(build):
+    release = []
+    for path, name, version, code in release_builds(build):
+        details = inspect_apk(path, name)
+        check_build_identity(details, version, code)
+        check_apk_payload(path, details)
+        release.append(details)
+    check_release(release)
+
+
+def candidate(build, entry):
+    path, expected, version, code = build
     digest, filename = entry.split()
     if filename != expected:
         raise ValueError(f"Manifest entry does not match {expected}")
     apk = DOWNLOADS / filename
     details = verify_preview(apk, digest)
-    if details["versionCode"] != code:
-        raise ValueError("Signed versionCode differs from the CI build")
-    built = payload(path)
-    signed = payload(apk)
-    changed = sorted(name for name in built.keys() | signed.keys() if built.get(name) != signed.get(name))
-    if changed:
-        raise ValueError(f"Signed APK differs from the CI build in {len(changed)} entries: {changed[:5]}")
+    check_build_identity(details, version, code)
+    check_apk_payload(apk, details)
+    check_payload(path, apk, unsigned_vr=path.name == "app-vr-unsigned.apk")
     return apk, details
 
 
@@ -146,66 +222,99 @@ def check_upgrade(previous, current):
         raise ValueError("Touch release must increase")
 
 
-def check_pair(phone, tv, history):
-    if (phone["versionName"], phone["versionCode"]) != (tv["versionName"], tv["versionCode"]):
-        raise ValueError("Both APKs must belong to the same release")
-    if NUMBERED.fullmatch(phone["versionName"]):
-        if len(history) < 2:
-            raise ValueError("Previous signed pair required")
-        for item, entry in zip((phone, tv), history[-2:]):
-            digest, name = entry.split()
-            if Path(name).name != name or not name.startswith("Torsher-Touch-"):
-                raise ValueError("Unexpected previous filename")
-            previous = verify_preview(DOWNLOADS / name, digest)
-            if previous["package"] != item["package"]:
-                raise ValueError("Previous package mismatch")
-            check_upgrade(previous, item)
+def check_release(release):
+    versions = {(item["versionName"], item["versionCode"]) for item in release}
+    if len(versions) != 1:
+        raise ValueError("All APKs must belong to the same release")
+
+
+def check_history(release, history):
+    if not NUMBERED.fullmatch(release[0]["versionName"]):
+        return
+    previous_count = 2
+    if history and history[-1].split()[-1].startswith("Touch-VR-"):
+        previous_count = 3
+    if len(history) < previous_count or previous_count > len(release):
+        raise ValueError("Previous signed release required")
+    previous_release = []
+    for item, entry in zip(release, history[-previous_count:]):
+        digest, name = entry.split()
+        if Path(name).name != name:
+            raise ValueError("Unexpected previous filename")
+        previous = verify_preview(DOWNLOADS / name, digest)
+        if previous["package"] != item["package"]:
+            raise ValueError("Previous package mismatch")
+        check_upgrade(previous, item)
+        previous_release.append(previous)
+    check_release(previous_release)
+    if previous_count == 2:
+        if unified(previous_release[0]["versionName"]):
+            raise ValueError("Previous signed VR APK required")
+        if len(release) == 3:
+            check_upgrade(LAST_STANDALONE_VR, release[2])
+
+
+def manifest():
+    return [line for line in (DOWNLOADS / "SHA256SUMS.txt").read_text().splitlines() if line.strip()]
 
 
 def candidates(build=BUILD):
-    entries = (DOWNLOADS / "SHA256SUMS.txt").read_text().splitlines()
-    phone_apk, phone = candidate(build, entries[-2])
-    tv_apk, tv = candidate(build, entries[-1], tv=True)
-    check_pair(phone, tv, entries[:-2])
-    return phone_apk, tv_apk
+    entries = manifest()
+    builds = release_builds(build)
+    count = len(builds)
+    if len(entries) < count:
+        raise ValueError(f"Expected {count} release entries in downloads/SHA256SUMS.txt")
+    verified = [candidate(output, entry) for output, entry in zip(builds, entries[-count:])]
+    paths, release = zip(*verified)
+    check_release(release)
+    check_history(release, entries[:-count])
+    return paths
 
 
-def stage(build, directory):
-    """Prepare a separate, signed pair. Never change downloads or trigger a release."""
-    entries = (DOWNLOADS / "SHA256SUMS.txt").read_text().splitlines()
-    files = [built_apk(build, tv) for tv in (False, True)]
+def stage(build, directory, signed_vr=None):
+    """Prepare signed release files in a separate directory."""
+    entries = manifest()
+    files = release_builds(build)
+    if signed_vr and len(files) != 3:
+        raise ValueError("--signed-vr requires a unified release")
     directory.mkdir(parents=True, exist_ok=False)
-    pair, sums = [], []
-    for path, filename, code in files:
+    release, sums = [], []
+    for path, filename, version, code in files:
+        source = signed_vr if signed_vr and filename.startswith("Touch-VR-") else path
         target = directory / filename
-        shutil.copyfile(path, target)
+        shutil.copyfile(source, target)
         digest = sha256(target.read_bytes()).hexdigest()
         details = verify_preview(target, digest)
-        if details["versionCode"] != code or not NUMBERED.fullmatch(details["versionName"]):
+        check_build_identity(details, version, code)
+        if not NUMBERED.fullmatch(details["versionName"]):
             raise ValueError("Expected a numbered Touch build matching Gradle metadata")
-        pair.append(details)
+        check_apk_payload(target, details)
+        if source != path:
+            check_payload(path, target, unsigned_vr=path.name == "app-vr-unsigned.apk")
+        release.append(details)
         sums.append(f"{digest}  {filename}\n")
-    check_pair(*pair, entries)
+    check_release(release)
+    check_history(release, entries)
     (directory / "SHA256SUMS.txt").write_text("".join(sums))
-    return [directory / item["filename"] for item in pair]
+    return [directory / item["filename"] for item in release]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     parser.add_argument("--apk-root", type=Path, default=BUILD)
-    mode.add_argument("--audit-build", action="store_true", help="Check both merged APK manifests before signing.")
-    mode.add_argument("--stage", type=Path, help="Prepare signed mobile and TV files in a new directory.")
+    mode.add_argument("--audit-build", action="store_true", help="Check merged APKs before release signing.")
+    mode.add_argument("--stage", type=Path, help="Prepare signed release files in a new directory.")
     mode.add_argument("--review", type=Path, help="Print verified APK details offline.")
+    parser.add_argument("--signed-vr", type=Path, help="Signed Quest APK for --stage with an unsigned Gradle build.")
     args = parser.parse_args()
+    if args.signed_vr and not args.stage:
+        parser.error("--signed-vr requires --stage")
     if args.audit_build:
-        for tv in (False, True):
-            path, name, code = built_apk(args.apk_root, tv)
-            if inspect_apk(path, name)["versionCode"] != code:
-                raise ValueError("APK versionCode differs from Gradle metadata")
+        audit_build(args.apk_root)
     elif args.review:
         print(json.dumps(review(args.review), indent=2))
     elif args.stage:
-        print(*stage(args.apk_root, args.stage), sep="\n")
+        print(*stage(args.apk_root, args.stage, args.signed_vr), sep="\n")
     else:
         print(*candidates(args.apk_root), sep="\n")

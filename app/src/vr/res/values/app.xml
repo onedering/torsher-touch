@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name" translatable="false">Torsher Virtual Touch</string>
+    <string name="vr_unavailable">The headset could not start OpenXR. Returning to the panel.</string>
+    <string name="vr_catalog">Browse</string>
+    <string name="vr_close">Close</string>
+    <string name="vr_confirm">Opening this title ends current playback.</string>
+    <string name="vr_open">Open details</string>
+    <string name="vr_back">Back</string>
+    <string name="vr_retry">Reload catalog</string>
+    <string name="vr_loading">Loading…</string>
+</resources>

@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -25,11 +26,15 @@ import kotlinx.coroutines.launch
  * Одна Activity: экраны оболочки на Compose, затем витрина сервера в WebView
  * поверх них. Поведение экрана адреса — как у обёртки webOS.
  */
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: android.content.Context) =
         super.attachBaseContext(TouchLanguage.wrap(newBase))
 
-    private val nav by lazy { MobileNav(this, ::selectAction) }
+    internal open val headset: Headset? = null
+    private val nav by lazy { headset?.navigation(::selectAction) ?: MobileNav(this, ::selectAction) }
+    private fun highlight(route: String) {
+        headset?.highlight(route) ?: (nav as MobileNav).update(route)
+    }
     private lateinit var content: LinearLayout
     private var stage: CatalogStage? = null
     private val menu by lazy { PlayerMenuView(this, ::selectAction) }
@@ -113,7 +118,7 @@ class MainActivity : ComponentActivity() {
         pages.view.visibility = View.VISIBLE
         opened.deferImages(true)
         opened.view.visibility = View.GONE
-        nav.update(pages.route)
+        highlight(pages.route)
     }
 
     private fun hideNative() {
@@ -197,7 +202,7 @@ class MainActivity : ComponentActivity() {
         about = null
         stage?.view?.removeView(page)
         showcase?.view?.visibility = View.VISIBLE
-        nav.update(lastRoute)
+        highlight(lastRoute)
     }
 
     private fun showAbout(opened: Showcase) {
@@ -207,7 +212,7 @@ class MainActivity : ComponentActivity() {
         about = page
         opened.view.visibility = View.GONE
         stage?.view?.addView(page)
-        nav.update("/profile")
+        highlight("/profile")
     }
 
     private fun addServer() {
@@ -236,10 +241,10 @@ class MainActivity : ComponentActivity() {
         val profile = profilePage
         if (profile != null) {
             profile.visibility = View.VISIBLE
-            nav.update("/profile")
+            highlight("/profile")
         } else {
             showcase?.view?.visibility = View.VISIBLE
-            nav.update(lastRoute)
+            highlight(lastRoute)
         }
     }
 
@@ -262,7 +267,7 @@ class MainActivity : ComponentActivity() {
         profilePage?.visibility = View.GONE
         opened.view.visibility = View.GONE
         stage?.view?.addView(page)
-        nav.update("/profile")
+        highlight("/profile")
     }
     private var mineRoute = "/mine" 
 
@@ -271,7 +276,7 @@ class MainActivity : ComponentActivity() {
         profilePage = null
         stage?.view?.removeView(page)
         showcase?.view?.visibility = View.VISIBLE
-        nav.update(lastRoute)
+        highlight(lastRoute)
     }
 
     private fun showProfile(opened: Showcase) {
@@ -285,13 +290,13 @@ class MainActivity : ComponentActivity() {
         page.onThemeChanged = {
             if (page === profilePage) {
                 applyTheme()
-                nav.update("/profile")
+                highlight("/profile")
             }
         }
         profilePage = page
         opened.view.visibility = View.GONE
         stage?.view?.addView(page)
-        nav.update("/profile")
+        highlight("/profile")
         if (guestMode || unpaired) return
         val catalog = native?.api
         if (catalog != null) page.loadStats(catalog) else page.loadStats(opened.view)
@@ -304,7 +309,7 @@ class MainActivity : ComponentActivity() {
         picking = false
         showcase?.view?.let { web ->
             web.evaluateJavascript("window.touchPick && window.touchPick(false)", null)
-            nav.update(lastRoute)
+            highlight(lastRoute)
         }
     }
 
@@ -403,7 +408,7 @@ class MainActivity : ComponentActivity() {
             TouchAction.Discover -> {
                 picking = true
                 opened.deferImages(false)
-                nav.update("/discover")
+                highlight("/discover")
                 opened.view.evaluateJavascript("window.touchPick(true)", null)
             }
             TouchAction.Profile -> showProfile(opened)
@@ -415,7 +420,7 @@ class MainActivity : ComponentActivity() {
                 action.path?.let { path ->
                     opened.deferImages(false)
                     if (path.startsWith("/mine?")) mineRoute = path
-                    nav.update(path)
+                    highlight(path)
                     val target = org.json.JSONObject.quote(path)
                     opened.view.evaluateJavascript(
                         "window.touchNavigate ? window.touchNavigate($target) : (location.hash = $target)", null
@@ -475,7 +480,10 @@ class MainActivity : ComponentActivity() {
             this,
             surface,
             send = { showcase?.send(it) },
-            onPlaybackChanged = pip::playbackChanged,
+            onPlaybackChanged = { running -> if (headset == null) pip.playbackChanged(running) },
+            onVideoAspectChanged = { headset?.aspectChanged(it) },
+            onVideoFormat = headset?.let { it::videoFormat },
+            onImmersiveVideoVisible = { headset?.frameVisible(it) },
             onActiveChanged = { active ->
                 if (active) {
                     finishTransition()
@@ -496,7 +504,7 @@ class MainActivity : ComponentActivity() {
                     native?.refreshOnReturn()
                 }
                 nav.visibility = if (active) View.GONE else View.VISIBLE
-                surface.visibility = if (active) View.VISIBLE else View.GONE
+                headset?.videoChanged(active)
                 // Поля вокруг кадра — чёрные, как фон плеера витрины
                 root.setBackgroundColor(if (active) Color.BLACK else Color.TRANSPARENT)
                 showcase?.setTransparent(active)
@@ -561,14 +569,14 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         // Android can report onPause before the PiP mode callback. If entry
         // is denied or the window is dismissed, onStop still pauses playback.
-        if (!pip.deferPause) pausePlayback()
+        if (headset?.presenting != true && !pip.deferPause) pausePlayback()
         // WebView пишет cookie на диск лениво: без этого сессия устройства
         // теряется, если систему выгрузит приложение из фона
         showcase?.cookies?.let(::flushSessionCookies)
     }
 
     override fun onStop() {
-        if (playing) pausePlayback()
+        if (playing && headset?.presenting != true) pausePlayback()
         super.onStop()
     }
 
@@ -653,7 +661,7 @@ class MainActivity : ComponentActivity() {
                 if (foreground && showcase === opened && showingNative && !playing) opened.recheckExpiredSession()
             },
         )
-        val pages = NativeScreens(this, api, ::serverScreen, nav::update, titleReady = { ready }) {
+        val pages = NativeScreens(this, api, ::serverScreen, ::highlight, titleReady = { ready }) {
             selectAction(TouchAction.Profile)
         }
         native = pages
@@ -667,6 +675,9 @@ class MainActivity : ComponentActivity() {
             addView(nav, MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
         controlsLayer.addView(content, MATCH_PARENT, MATCH_PARENT)
+        headset?.bind(controlsLayer, api) { id ->
+            if (showcase === opened) serverScreen("/title/" + android.net.Uri.encode(id, ":"))
+        }
         controlsLayer.addView(menu, MATCH_PARENT, MATCH_PARENT)
         shell.visibility = View.GONE
         opened.load()
@@ -674,6 +685,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closeShowcase() {
         val opened = showcase ?: return
+        headset?.unbind()
         player.release()
         picking = false
         profilePage = null
@@ -716,7 +728,13 @@ class MainActivity : ComponentActivity() {
                 ShowcaseMessage.BackUnhandled -> if (returnToNative && !playing) displayNative() else finish()
                 ShowcaseMessage.ChangeServer -> showAddress()
                 is ShowcaseMessage.KeepScreenOn -> keepScreenOn(message.on)
-                is ShowcaseMessage.Player -> player.handle(message.command)
+                is ShowcaseMessage.Player -> {
+                    val command = message.command
+                    if (command is PlayerCommand.Load) {
+                        headset?.beginSource(showcase?.view, command.url.toUri().lastPathSegment.orEmpty())
+                    }
+                    player.handle(command)
+                }
             }
         }
 
@@ -748,7 +766,7 @@ class MainActivity : ComponentActivity() {
                     else if (autoNative) showcase?.let { tryStartNative(it) }
                     else if (!showingNative) displayNative("all")
                 }
-                if (!showingNative) nav.update(if (returnToNative && webTitleRoot != null) native?.route ?: lastRoute else lastRoute)
+                if (!showingNative) highlight(if (returnToNative && webTitleRoot != null) native?.route ?: lastRoute else lastRoute)
             }
         }
         override fun onTouchReady(source: Showcase) {
@@ -781,6 +799,7 @@ class MainActivity : ComponentActivity() {
             val opened = showcase
             when {
                 menu.isOpen -> menu.back()
+                headset?.consumeBack() == true -> Unit
                 stage?.waiting == true -> displayNative()
                 about != null -> selectAction(TouchAction.Profile)
                 admin != null -> admin?.back()

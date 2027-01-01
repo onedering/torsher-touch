@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MobileTest {
+    @Test fun unifiedReleasesIgnoreLegacyHeadsetTags() {
+        val releases = JSONArray("""[{"tag_name":"vr-v9.0.0-009"},{"tag_name":"v1.12.0-005"}]""")
+        assertEquals("v1.12.0-005", newestRelease(releases, allowPreviews = false)?.tag)
+        assertNull(newestRelease(JSONArray("""[{"tag_name":"vr-v1.12.0-002"}]"""), true))
+    }
+
     @Test fun stableUpdatesIgnoreDraftsAndPrereleases() {
         val releases = JSONArray("""[
             {"tag_name":"v2.0.0-001","draft":true},

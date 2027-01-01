@@ -74,7 +74,7 @@ class TouchUpdateActivity : ComponentActivity() {
                 state = UpdateState.Checking
                 lifecycleScope.launch {
                     state = try {
-                        val update = availableUpdate(tv = BuildConfig.BUILD_TYPE == "tvPreview")
+                        val update = availableUpdate(applicationContext)
                         if (update == null) UpdateState.Idle(R.string.about_up_to_date)
                         else UpdateState.Offered(update)
                     } catch (e: CancellationException) {

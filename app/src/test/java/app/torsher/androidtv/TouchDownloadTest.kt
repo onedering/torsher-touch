@@ -1,5 +1,8 @@
 package app.torsher.androidtv
 
+import app.torsher.androidtv.TouchUpdateTarget.MOBILE
+import app.torsher.androidtv.TouchUpdateTarget.TV
+import app.torsher.androidtv.TouchUpdateTarget.VR
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,25 +18,38 @@ import java.io.IOException
 import java.net.URI
 
 class TouchDownloadTest {
+    @Test fun installedPackageSelectsOnlyItsOwnTarget() {
+        assertEquals(MOBILE, TouchUpdateTarget.forPackage("local.torsher.touch"))
+        assertEquals(MOBILE, TouchUpdateTarget.forPackage("local.torsher.touch.debug"))
+        assertEquals(TV, TouchUpdateTarget.forPackage("local.torsher.touch.tv"))
+        assertEquals(VR, TouchUpdateTarget.forPackage("local.torsher.touch.vr"))
+        assertNull(TouchUpdateTarget.forPackage("local.torsher.touch.vr.debug"))
+        assertNull(TouchUpdateTarget.forPackage("unrelated.tv"))
+    }
+
     @Test fun stableUpdateSelectsTheExactAssetForEachDevice() {
-        val stable = "v1.13.0-002"
+        val stable = "v1.12.0-005"
         val releases = JSONArray()
             .put(release("v9.0.0-001", draft = true))
             .put(release("v8.0.0-001", preview = true))
             .put(release("v7.0.0-001-beta2"))
             .put(release("v6.0.0-002-vr"))
+            .put(release("vr-v6.0.0-002"))
             .put(release("v5.0.0-000"))
-            .put(release("v1.13.0-001"))
+            .put(release("v1.12.0-004"))
             .put(release(stable))
-        val current = touchRelease("1.12.0-001")!!
-        assertEquals(
-            TouchUpdate(touchRelease(stable)!!, asset(stable).getString("browser_download_url"), SHA256, 3),
-            selectTouchUpdate(releases, current, tv = false),
-        )
-        assertEquals(
-            asset(stable, tv = true).getString("browser_download_url"),
-            selectTouchUpdate(releases, current, tv = true)?.url,
-        )
+        val current = touchRelease("1.12.0-002")!!
+        for ((target, filename) in mapOf(
+            MOBILE to "Torsher-Touch-1.12.0-005.apk",
+            TV to "Torsher-Touch-TV-1.12.0-005.apk",
+            VR to "Touch-VR-1.12.0-005.apk",
+        )) {
+            val url = "https://github.com/onedering/torsher-touch/releases/download/$stable/$filename"
+            assertEquals(
+                TouchUpdate(touchRelease(stable)!!, url, SHA256, 3),
+                selectTouchUpdate(releases, current, target),
+            )
+        }
     }
 
     @Test fun betaCanCheckNewerBetasAndStableWinsAtSameRevision() {
@@ -41,17 +57,20 @@ class TouchDownloadTest {
         val stable = "v1.12.0-002"
         val current = touchRelease("1.12.0-002-beta8")!!
         val releases = JSONArray().put(release(beta, preview = true))
-        assertEquals(beta, selectTouchUpdate(releases, current, tv = false)?.release?.tag)
+        assertEquals(beta, selectTouchUpdate(releases, current, MOBILE)?.release?.tag)
+        assertEquals(beta, selectTouchUpdate(releases, current, VR)?.release?.tag)
         releases.put(release(stable))
-        assertEquals(stable, selectTouchUpdate(releases, current, tv = false)?.release?.tag)
-        assertNull(selectTouchUpdate(releases, touchRelease(stable)!!, tv = false))
+        assertEquals(stable, selectTouchUpdate(releases, current, MOBILE)?.release?.tag)
+        assertEquals(stable, selectTouchUpdate(releases, current, VR)?.release?.tag)
+        assertNull(selectTouchUpdate(releases, touchRelease(stable)!!, MOBILE))
+        assertNull(selectTouchUpdate(releases, touchRelease(stable)!!, VR))
     }
 
     @Test fun missingOrUntrustedNewestAssetFailsInsteadOfSelectingAnOlderRelease() {
         val current = touchRelease("1.12.0-001")!!
         val newest = "v1.12.0-003"
         val invalidAssets = listOf(
-            JSONArray().put(asset(newest, tv = true)),
+            JSONArray().put(asset(newest, prefix = "Torsher-Touch-TV")),
             JSONArray().put(asset(newest).put("browser_download_url", "https://example.com/update.apk")),
             JSONArray().put(asset(newest).put("digest", JSONObject.NULL)),
             JSONArray().put(asset(newest).put("size", 1_000_000_000)),
@@ -61,7 +80,24 @@ class TouchDownloadTest {
             val releases = JSONArray()
                 .put(release("v1.12.0-002"))
                 .put(release(newest).put("assets", invalid))
-            assertThrows(IOException::class.java) { selectTouchUpdate(releases, current, tv = false) }
+            assertThrows(IOException::class.java) { selectTouchUpdate(releases, current, MOBILE) }
+        }
+    }
+
+    @Test fun vrRejectsOtherPlatformsAndApksFromAnotherRelease() {
+        val current = touchRelease("1.12.0-002")!!
+        val newest = "v1.12.0-005"
+        val invalidAssets = listOf(
+            JSONArray().put(asset(newest)).put(asset(newest, prefix = "Torsher-Touch-TV"))
+                .put(asset(newest, prefix = "Torsher-Touch-VR")),
+            JSONArray().put(asset(newest, prefix = "Touch-VR").put("browser_download_url",
+                "https://github.com/onedering/torsher-touch/releases/download/vr-v1.12.0-005/Touch-VR-1.12.0-005.apk")),
+        )
+        for (invalid in invalidAssets) {
+            val releases = JSONArray()
+                .put(release("v1.12.0-004"))
+                .put(release(newest).put("assets", invalid))
+            assertThrows(IOException::class.java) { selectTouchUpdate(releases, current, VR) }
         }
     }
 
@@ -85,7 +121,7 @@ class TouchDownloadTest {
         val metadata = selectTouchUpdate(
             JSONArray().put(release(tag)),
             touchRelease("1.12.0-002")!!,
-            tv = false,
+            VR,
         )!!
         val data = "abc".toByteArray()
         val output = ByteArrayOutputStream()
@@ -107,10 +143,10 @@ class TouchDownloadTest {
         .put("tag_name", tag)
         .put("prerelease", preview)
         .put("draft", draft)
-        .put("assets", JSONArray().put(asset(tag)).put(asset(tag, tv = true)))
+        .put("assets", JSONArray().put(asset(tag)).put(asset(tag, prefix = "Torsher-Touch-TV"))
+            .put(asset(tag, prefix = "Touch-VR")))
 
-    private fun asset(tag: String, tv: Boolean = false): JSONObject {
-        val prefix = if (tv) "Torsher-Touch-TV" else "Torsher-Touch"
+    private fun asset(tag: String, prefix: String = "Torsher-Touch"): JSONObject {
         val name = "$prefix-${tag.removePrefix("v")}.apk"
         return JSONObject()
             .put("name", name)

@@ -36,7 +36,26 @@ private val downloadHosts = setOf("release-assets.githubusercontent.com", "objec
 
 internal data class TouchUpdate(val release: TouchRelease, val url: String, val sha256: String, val size: Long)
 
-internal suspend fun availableUpdate(tv: Boolean): TouchUpdate? = withContext(Dispatchers.IO) {
+internal enum class TouchUpdateTarget(val apkPrefix: String) {
+    MOBILE("Torsher-Touch"),
+    TV("Torsher-Touch-TV"),
+    VR("Touch-VR");
+
+    companion object {
+        fun forPackage(packageName: String): TouchUpdateTarget? = when (packageName) {
+            "local.torsher.touch", "local.torsher.touch.debug" -> MOBILE
+            "local.torsher.touch.tv" -> TV
+            "local.torsher.touch.vr" -> VR
+            else -> null
+        }
+    }
+}
+
+private fun Context.updateTarget(): TouchUpdateTarget =
+    TouchUpdateTarget.forPackage(packageName) ?: throw IOException("Unrecognized app package")
+
+internal suspend fun availableUpdate(context: Context): TouchUpdate? = withContext(Dispatchers.IO) {
+    val target = context.updateTarget()
     val current = installedTouchRelease(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
         ?: throw IOException("Unrecognized installed version")
     val connection = updateConnection(URI(RELEASES_URL), "application/vnd.github+json")
@@ -44,7 +63,7 @@ internal suspend fun availableUpdate(tv: Boolean): TouchUpdate? = withContext(Di
         if (connection.responseCode != 200) throw IOException("GitHub release request failed")
         val response = ByteArrayOutputStream()
         connection.inputStream.use { it.copyLimitedTo(response, MAX_RELEASE_BYTES) }
-        selectTouchUpdate(JSONArray(response.toByteArray().decodeToString()), current, tv)
+        selectTouchUpdate(JSONArray(response.toByteArray().decodeToString()), current, target)
     } catch (failure: JSONException) {
         throw IOException("Invalid GitHub release response", failure)
     } finally {
@@ -52,13 +71,13 @@ internal suspend fun availableUpdate(tv: Boolean): TouchUpdate? = withContext(Di
     }
 }
 
-internal fun selectTouchUpdate(releases: JSONArray, current: TouchRelease, tv: Boolean): TouchUpdate? {
+internal fun selectTouchUpdate(releases: JSONArray, current: TouchRelease, target: TouchUpdateTarget): TouchUpdate? {
     val latest = newestRelease(releases, allowPreviews = current.prerelease != null) ?: return null
     if (latest <= current) return null
     val item = (0 until releases.length()).mapNotNull(releases::optJSONObject)
         .singleOrNull { !it.optBoolean("draft") && it.optString("tag_name") == latest.tag }
         ?: throw IOException("Ambiguous newer release")
-    val filename = updateApkName(latest, tv)
+    val filename = target.apkName(latest)
     val assets = item.optJSONArray("assets") ?: throw IOException("Release has no assets")
     val asset = (0 until assets.length()).mapNotNull(assets::optJSONObject)
         .singleOrNull { it.optString("name") == filename }
@@ -75,17 +94,14 @@ internal fun selectTouchUpdate(releases: JSONArray, current: TouchRelease, tv: B
     return TouchUpdate(latest, url, digest.removePrefix("sha256:"), size)
 }
 
-private fun updateApkName(release: TouchRelease, tv: Boolean): String {
-    val device = if (tv) "TV-" else ""
-    return "Torsher-Touch-$device${release.label.replace("-preview.", "-preview")}.apk"
-}
+private fun TouchUpdateTarget.apkName(release: TouchRelease): String =
+    "$apkPrefix-${release.label.replace("-preview.", "-preview")}.apk"
 
 internal suspend fun downloadUpdate(context: Context, update: TouchUpdate, progress: (Int) -> Unit): File = downloadLock.withLock {
     var apk: File? = null
     try {
         withContext(Dispatchers.IO) {
-            val tv = context.packageName.endsWith(".tv")
-            val expected = "$APK_DOWNLOAD_URL/${update.release.tag}/${updateApkName(update.release, tv)}"
+            val expected = "$APK_DOWNLOAD_URL/${update.release.tag}/${context.updateTarget().apkName(update.release)}"
             if (touchRelease(update.release.tag) != update.release || update.url != expected ||
                 update.size !in 1..MAX_APK_BYTES || !sha256Pattern.matches(update.sha256)
             ) {

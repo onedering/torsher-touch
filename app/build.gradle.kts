@@ -6,8 +6,8 @@ plugins {
 }
 
 // Reset the Touch revision on a new server base. Android's installation counter never resets.
-val productVersion = "1.12.0-004"
-val installationCode = 101100115
+val productVersion = "1.12.0-005"
+val installationCode = 101100116
 
 // Production keys stay outside the checkout. Without credentials release artifacts stay unsigned.
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -19,7 +19,22 @@ require(signingInputs.all { it == null } || signingInputs.all { !it.isNullOrBlan
     "Set all four Android signing variables or omit them for unsigned release builds."
 }
 
+// Keep the NDK and OpenXR out of standard mobile and TV workflows.
+val buildQuest = providers.gradleProperty("touchVr").orNull == "true"
+
 android {
+    if (buildQuest) {
+        ndkVersion = "28.2.13676358"
+        buildFeatures.prefab = true
+        externalNativeBuild.cmake {
+            path = file("src/vr/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+        defaultConfig {
+            ndk.abiFilters += listOf("arm64-v8a", "x86_64")
+            externalNativeBuild.cmake.arguments += "-DANDROID_STL=c++_shared"
+        }
+    }
     namespace = "app.torsher.androidtv"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
@@ -61,6 +76,11 @@ android {
             initWith(getByName("preview"))
             applicationIdSuffix = ".tv"
         }
+        if (buildQuest) create("vr") {
+            applicationIdSuffix = ".vr"
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -80,7 +100,8 @@ android {
     }
 
     // Direct APK updates are exclusive to the GitHub clients and the isolated test app.
-    for (variant in listOf("debug", "preview", "tvPreview")) {
+    val directUpdates = listOf("debug", "preview", "tvPreview") + if (buildQuest) listOf("vr") else emptyList()
+    for (variant in directUpdates) {
         sourceSets.getByName(variant).kotlin.directories.add("src/github/java")
         sourceSets.getByName(variant).res.directories.add("src/github/res")
     }
@@ -151,6 +172,7 @@ licensee {
 }
 
 dependencies {
+    if (buildQuest) implementation("org.khronos.openxr:openxr_loader_for_android:1.1.63")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

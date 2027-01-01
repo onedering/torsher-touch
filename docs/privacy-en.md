@@ -1,8 +1,8 @@
 # Privacy Policy
 
-Torsher Touch and Touch TV · Updated January 1, 2027
+Torsher Touch, Touch TV and Torsher Virtual Touch · Updated January 1, 2027
 
-Both apps connect to the Torsher server you choose. Neither app includes advertising or analytics software. The apps do not send your viewing history or crash reports to the developer.
+The apps connect to the Torsher server you choose. None of these apps include advertising or analytics software. The apps do not send your viewing history or crash reports to the developer.
 
 ## What your server receives
 
@@ -13,6 +13,10 @@ Your server supplies its own interface and control panel. Its interface can read
 Choose a server you trust and use an `https://` address. HTTP sends passwords, files and other data without encryption.
 
 ## Optional features
+
+**Torsher Virtual Touch cinema** uses OpenXR on the headset to position the screen and respond to input. When hand tracking is enabled, the app receives joint positions, pointing direction and pinch state. It does not store or upload this tracking data. You can also use the controllers.
+
+Torsher Virtual Touch keeps projection and stereo preferences on the headset, keyed by a hash of the server address, local account and file identifier. These preferences contain no title or stream URL. Reset to automatic removes the override for the current file.
 
 **HyperHDR lighting in Touch TV** is off by default. When enabled, Touch TV sends downscaled video frames without audio during playback to the private IPv4 address you enter over unencrypted TCP. Use a trusted network and receiver. Touch TV does not store the frames. The connection test reads the HyperHDR version and status without sending video. The TV stores the address and switch for all accounts. To remove the address, turn off sharing, clear the field and select Save.
 
@@ -25,11 +29,13 @@ Choose a server you trust and use an `https://` address. HTTP sends passwords, f
 
 The apps save server addresses and settings and cache artwork. The built-in WebView stores site data and cookies. The Android device log may contain the playback mode, timing measurements and counts of rendered and dropped frames. Touch does not upload this log.
 
+Copy summary puts the app version and playback metrics on the system clipboard. The summary contains no title, playback position, server address or session information.
+
 All profiles in the app share the TMDB key or token. Touch encrypts it using Android Keystore. To remove it, open Trailers · TMDB and delete the key.
 
 The device stores account names, the selected account and the default sign-in preference for each server. Additional accounts use separate WebView storage for cookies and site data. Touch keeps local account names on your device. Theme, player settings, the TMDB key and the public artwork cache are shared.
 
-Switching servers or accounts keeps your previous session. Anyone with access to the device can select a saved account. On a shared device, sign out of the control panel when you finish. Addresses and settings remain until you clear app data or uninstall the app. To remove all local data, clear the app’s storage in Android settings. Do this separately for Touch and Touch TV.
+Switching servers or accounts keeps your previous session. Anyone with access to the device can select a saved account. On a shared device, sign out of the control panel when you finish. Addresses and settings remain until you clear app data or uninstall the app. To remove all local data, clear the app’s storage in system settings. Clear each installed app separately.
 
 Your original files and server data remain intact. Contact your server administrator about retention and deletion of viewing history, ratings, import jobs and logs. External services have their own retention and deletion policies.
 

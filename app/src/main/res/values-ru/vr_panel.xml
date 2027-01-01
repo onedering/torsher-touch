@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vr_enter_cinema">Кинотеатр</string>
+    <string name="vr_exit_cinema">Вернуться в панель</string>
+    <string name="vr_browse">Обзор</string>
+    <string name="vr_screen">Экран</string>
+    <string name="vr_close_controls">Закрыть настройки экрана</string>
+    <string name="vr_screen_shrink">Уменьшить экран</string>
+    <string name="vr_screen_enlarge">Увеличить экран</string>
+    <string name="vr_recenter">Передо мной</string>
+    <string name="vr_scale_percent">%1$d%%</string>
+    <string name="vr_video_format">Формат видео</string>
+    <string name="vr_back_to_screen">Назад к настройкам экрана</string>
+    <string name="vr_format_summary">%1$s · %2$s</string>
+    <string name="vr_projection">Проекция</string>
+    <string name="vr_projection_flat">Плоский экран</string>
+    <string name="vr_projection_curved">Изогнутый экран</string>
+    <string name="vr_projection_180">Панорама 180°</string>
+    <string name="vr_projection_360">Панорама 360°</string>
+    <string name="vr_stereo">Стереопара</string>
+    <string name="vr_stereo_mono">Моно</string>
+    <string name="vr_stereo_sbs">Горизонтальная (SBS)</string>
+    <string name="vr_stereo_ou">Вертикальная (OU)</string>
+    <string name="vr_packing">Упаковка стереопары</string>
+    <string name="vr_packing_half">Половинная</string>
+    <string name="vr_packing_full">Полная</string>
+    <string name="vr_swap_eyes">Поменять ракурсы местами</string>
+    <string name="vr_swap_on">Вкл.</string>
+    <string name="vr_swap_off">Выкл.</string>
+    <string name="vr_format_auto">Авто</string>
+    <string name="vr_format_reset">Сбросить на авто</string>
+    <string name="vr_sources_stereo">Раздачи в 3D</string>
+    <string name="vr_sources_stereo_empty">В этих результатах нет раздач с отметкой 3D. Выключи 3D, чтобы показать все раздачи.</string>
+</resources>

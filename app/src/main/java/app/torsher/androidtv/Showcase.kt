@@ -78,10 +78,11 @@ class Showcase(
 
     private fun asset(name: String) = view.context.assets.open(name).bufferedReader().use { it.readText() }
     private val filePlayback = listOf("file-order.js", "file-next.js")
+    private val vrTools = if (BuildConfig.BUILD_TYPE == "vr") listOf("vr-sources.js") else emptyList()
     private val touchScript = if (tv) {
         val script = (listOf("recovery.js", "tv-rail.js", "tv-player.js", "tv-skip.js") + filePlayback).joinToString("\n;", transform = ::asset)
         "((ttText) => {\n$script\n})(${webLabels(view.context)});"
-    } else (listOf("touch.js", "discover.js", "navigation.js", "shelf.js", "covers.js", "stats.js", "recovery.js", "player.js", "sheet.js") + filePlayback)
+    } else (listOf("touch.js", "discover.js", "navigation.js", "shelf.js", "covers.js", "stats.js", "recovery.js", "player.js", "sheet.js") + filePlayback + vrTools)
         .joinToString("\n") { asset(it) }
         .replace("\"/*MOBILE_CSS*/\"", JSONObject.quote(
             listOf("mobile.css", "pixel.css", "appearance.css").joinToString("\n", transform = ::asset)

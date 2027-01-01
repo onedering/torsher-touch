@@ -15,6 +15,7 @@ private val overlayLabels = intArrayOf(
     R.string.pick_popular, R.string.pick_random, R.string.pick_rating,
     R.string.pick_reset, R.string.pick_searching_catalog, R.string.pick_series,
     R.string.pick_years, R.string.touch_home, R.string.touch_menu,
+    R.string.vr_sources_stereo, R.string.vr_sources_stereo_empty,
     R.string.web_backward, R.string.web_collection, R.string.web_forward,
     R.string.web_like, R.string.web_like_recent, R.string.web_open,
     R.string.web_pause, R.string.web_play, R.string.web_sections,

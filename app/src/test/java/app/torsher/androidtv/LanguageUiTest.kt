@@ -41,6 +41,8 @@ class LanguageUiTest {
         val labels = webLabels(ctx)
         assertEquals("Trailer", labels.getString("web_trailer"))
         assertEquals("What to watch", labels.getString("pick_heading"))
+        assertEquals("3D releases", labels.getString("vr_sources_stereo"))
+        assertTrue(labels.getString("vr_sources_stereo_empty").isNotBlank())
         assertFalse(labels.has("catalogLanguage"))
         val keys = Regex("""\bttText\.(\w+)""")
         for (file in ctx.assets.list("").orEmpty().filter { it.endsWith(".js") }) {

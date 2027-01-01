@@ -1,0 +1,8 @@
+<resources>
+  <string name="tv_pick_evening">今晚推荐</string>
+  <string name="tv_pick_another_movie">换一部电影</string>
+  <string name="tv_pick_watch">观看</string>
+  <string name="tv_pick_filters">筛选</string>
+  <string name="tv_pick_apply">应用</string>
+  <string name="tv_pick_position">%1$d / %2$d</string>
+</resources>

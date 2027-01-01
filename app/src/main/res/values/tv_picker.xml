@@ -1,0 +1,8 @@
+<resources>
+  <string name="tv_pick_evening">TONIGHT’S PICK</string>
+  <string name="tv_pick_another_movie">Another movie</string>
+  <string name="tv_pick_watch">Watch</string>
+  <string name="tv_pick_filters">Filters</string>
+  <string name="tv_pick_apply">Apply</string>
+  <string name="tv_pick_position">%1$d / %2$d</string>
+</resources>

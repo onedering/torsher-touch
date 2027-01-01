@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_feed_for_you">为你推荐</string>
+    <string name="tv_home">首页</string>
+    <string name="tv_feed_history">根据观看历史推荐</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_title_details">Подробнее</string>
+    <string name="tv_title_episodes_loading">Загружаем серии…</string>
+    <string name="tv_title_episodes_failed">Не удалось загрузить серии</string>
+    <string name="tv_title_episodes_empty">В этом сезоне нет серий</string>
+    <string name="tv_title_season_episodes">Серии · %1$s</string>
+</resources>

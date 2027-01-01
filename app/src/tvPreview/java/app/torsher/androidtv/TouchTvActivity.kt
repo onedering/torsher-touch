@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -62,6 +63,10 @@ class TouchTvActivity : ComponentActivity() {
     private val layer get() = navigation.current
     private var playing = false
     private var revision = 0L
+    private var serverEntry: String? = null
+    private var manualShowcase = false
+    private var openingDocument = false
+    private val trailers by lazy { TrailerLaunch(this) }
     private val shelves by lazy { LauncherShelves(this) }
     private var launcherKey: String? = null
     private var syncJob: Job? = null
@@ -84,7 +89,7 @@ class TouchTvActivity : ComponentActivity() {
     private fun syncLauncher(save: TvOptions? = null) {
         val api = catalog ?: return
         val opened = showcase ?: return
-        if (!opened.connected || opened.inPanel || (playing && launcherKey == null)) return
+        if (opened.inPanel || (playing && launcherKey == null)) return
         if (save == null && !shelves.options().enabled && !shelves.pendingRemoval && launcherKey == null) return
         syncJob?.cancel()
         syncJob = lifecycleScope.launch {
@@ -96,8 +101,10 @@ class TouchTvActivity : ComponentActivity() {
                     launcherKey = null
                     if (route != null) {
                         dialogOptions = null
-                        useServer()
-                        opened.view.evaluateJavascript("location.hash = " + JSONObject.quote(route), null)
+                        if (route.startsWith("/title/") && !playing && layer != TvLayer.SHOWCASE) {
+                            dismissMenu()
+                            openTitle(Uri.decode(route.removePrefix("/title/")))
+                        } else openRoute(route)
                     } else Toast.makeText(this@TouchTvActivity, R.string.tv_missing_card, Toast.LENGTH_SHORT).show()
                     return@launch
                 }
@@ -155,6 +162,7 @@ class TouchTvActivity : ComponentActivity() {
                 if (active && launcherKey == null) syncJob?.cancel()
                 if (!active) {
                     texture.hideOutput()
+                    restoreNative()
                     syncLauncher()
                 }
                 // Поля вокруг кадра — чёрные, как фон плеера витрины
@@ -191,21 +199,37 @@ class TouchTvActivity : ComponentActivity() {
             val state = rememberSaveableStateHolder()
             val mix = remember { HomeMix(api) }
             val content = navigation.content
+            val title = navigation.title
             if (content != TvLayer.SHOWCASE) {
-                Column(Modifier.fillMaxSize().background(TvBackdrop).safeDrawingPadding()) {
-                    TvTopTabs(content) { target ->
-                        when {
-                            target == TvLayer.SHOWCASE -> useServer()
-                            target == TvLayer.MIX && content == TvLayer.MIX -> mix.shuffle("all")
-                            target != layer -> showLayer(target)
+                Box(Modifier.fillMaxSize().background(TvBackdrop).safeDrawingPadding()) {
+                    if (title != null) {
+                        val trailer = TrailerTitle.parse(title)
+                        TvTitle(api, title, watch = ::openRoute,
+                            details = { openRoute("/title/" + Uri.encode(title, ":")) },
+                            trailer = if (trailer == null) null else ({ playTrailer(title, trailer) }),
+                            back = { navigation.back() })
+                    } else state.SaveableStateProvider(content.name) {
+                        val tabs: @Composable () -> Unit = {
+                            TvTopTabs(content) { target ->
+                                if (target == content && target.section != null) mix.shuffle(target.section)
+                                else if (target != layer) showLayer(target)
+                            }
                         }
-                    }
-                    state.SaveableStateProvider(content.name) {
-                        if (content == TvLayer.MIX || content == TvLayer.PLAYER) {
+                        if (content.section != null || content == TvLayer.PLAYER) {
                             TvHomeRows(api, mix, open = ::openTitle, fallback = ::useServer,
-                                playerOnly = content == TvLayer.PLAYER)
-                        } else {
-                            TvPicker(api, open = ::openTitle, close = ::useServer)
+                                playerOnly = content == TvLayer.PLAYER, section = content.section ?: "all",
+                                resume = ::openRoute,
+                                sessionExpired = { if (catalog === api) pairDevice() },
+                                onLoaded = { if (content == TvLayer.MIX && catalog === api) syncLauncher() },
+                                header = tabs)
+                        } else Column(Modifier.fillMaxSize()) {
+                            tabs()
+                            when (content) {
+                                TvLayer.PICKER -> TvPicker(api, open = ::openTitle, close = ::useServer)
+                                TvLayer.MINE -> TvMine(api, ::openTitle, { openRoute("/mine") }) { showLayer(TvLayer.LIBRARY) }
+                                TvLayer.SEARCH -> TvSearch(api, ::openTitle) { openRoute("/search") }
+                                else -> Unit
+                            }
                         }
                     }
                 }
@@ -231,7 +255,7 @@ class TouchTvActivity : ComponentActivity() {
                     }) {
                         TvHub(
                             onShowcase = ::useServer,
-                            onCollections = { showLayer(TvLayer.MIX) },
+                            onCollections = { navigation.reset(); renderLayer(showcase ?: return@TvHub) },
                             onPick = { showLayer(TvLayer.PICKER) },
                             onPlayer = { showLayer(TvLayer.PLAYER) },
                             onExit = ::finish,
@@ -250,6 +274,7 @@ class TouchTvActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        trailers.cancel()
         lighting.foreground(false)
         super.onPause()
         player.pauseForBackground()
@@ -337,14 +362,20 @@ class TouchTvActivity : ComponentActivity() {
         val opened = Showcase(this, base, BuildConfig.VERSION_NAME, profile, ShowcaseEvents(base), tv = true)
         catalog = catalogFor(base, opened)
         showcase = opened
+        // Attach the account cookie store, but load no server page or duplicate artwork on native Home.
+        opened.view.visibility = View.INVISIBLE
         root.addView(opened.view, MATCH_PARENT, MATCH_PARENT)
-        shell.visibility = View.GONE
-        opened.load()
+        shell.visibility = View.VISIBLE
+        shell.requestFocus()
     }
 
     private fun closeShowcase() {
         val opened = showcase ?: return
         syncJob?.cancel()
+        trailers.cancel()
+        serverEntry = null
+        manualShowcase = false
+        openingDocument = false
         dialogOptions = null
         revision++
         navigation.reset()
@@ -360,7 +391,7 @@ class TouchTvActivity : ComponentActivity() {
 
     private fun showLayer(next: TvLayer) {
         val opened = showcase ?: return
-        if (next != TvLayer.SHOWCASE && (playing || !opened.connected || opened.inPanel)) return
+        if (next != TvLayer.SHOWCASE && (playing || opened.inPanel)) return
         navigation.show(next)
         renderLayer(opened)
     }
@@ -370,6 +401,7 @@ class TouchTvActivity : ComponentActivity() {
         shell.visibility = if (layer == TvLayer.SHOWCASE) View.GONE else View.VISIBLE
         opened.view.visibility = if (navigation.content == TvLayer.SHOWCASE) View.VISIBLE else View.INVISIBLE
         if (layer == TvLayer.SHOWCASE) opened.view.requestFocus()
+        else if (layer != TvLayer.HUB && !shell.hasFocus()) shell.requestFocus()
     }
 
     private fun dismissMenu() {
@@ -377,31 +409,62 @@ class TouchTvActivity : ComponentActivity() {
     }
 
     private fun useServer() {
-        navigation.reset()
-        showcase?.let(::renderLayer)
+        openRoute("/", manual = true)
     }
 
-    // Only a title opened from Touch can restore its shelf. On launch the server owns Home.
-    private fun restoreAfterTitle() {
+    private fun pairDevice() {
+        withdrawLauncher()
+        navigation.reset()
+        openRoute("/")
+    }
+
+    private fun openRoute(path: String, manual: Boolean = false) {
         val opened = showcase ?: return
-        val target = navigation.returnTo ?: return
-        val ticket = revision
-        fun valid() = showcase === opened && ticket == revision && !playing && !isFinishing &&
-            opened.connected && !opened.inPanel && layer == TvLayer.SHOWCASE && navigation.returnTo == target
-        fun checkHome(attempt: Int) {
-            if (!valid()) return
-            opened.view.evaluateJavascript(HOME_RENDERED) { home ->
-                if (!valid()) return@evaluateJavascript
-                if (home == "true") {
-                    navigation.resume(target)
-                    renderLayer(opened)
-                } else if (attempt < 20) {
-                    opened.view.postDelayed({ checkHome(attempt + 1) }, 400L)
+        if (!path.startsWith('/') || path.startsWith("//") || '#' in path) return
+        manualShowcase = manual
+        serverEntry = path.substringBefore('?')
+        navigation.openServer()
+        renderLayer(opened)
+        // The server still owns pairing, source selection and playback sessions.
+        // On first use, go directly to the target instead of visiting web Home first.
+        if (!opened.connected || opened.inPanel || opened.view.url?.substringAfter('#', "") == path) {
+            openingDocument = true
+            opened.load(path)
+        } else {
+            opened.view.evaluateJavascript("location.hash = " + JSONObject.quote(path), null)
+        }
+    }
+
+    private fun restoreNative() {
+        val opened = showcase ?: return
+        if (manualShowcase || layer != TvLayer.SHOWCASE || playing || !opened.connected || opened.inPanel) return
+        val path = opened.view.url?.substringAfter('#', "")?.substringBefore('?') ?: return
+        val entry = serverEntry
+        if (path.isNotEmpty() && path != "/") {
+            val fromSources = entry?.endsWith("/sources") == true && path == entry.removeSuffix("/sources")
+            val fromPlayback = entry?.startsWith("/play/") == true && path.startsWith("/title/")
+            if (!fromSources && !fromPlayback) return
+        } else if (entry == "/") {
+            // A cold pairing page starts at / before the router has checked the account.
+            val ticket = revision
+            fun waitForGuard(attempt: Int) {
+                if (ticket != revision || opened !== showcase) return
+                opened.view.evaluateJavascript(HOME_RENDERED) { visible ->
+                    if (ticket != revision || opened !== showcase || playing) return@evaluateJavascript
+                    if (visible == "true") resumeNative(opened)
+                    else if (attempt < 20) opened.view.postDelayed({ waitForGuard(attempt + 1) }, 400L)
                 }
             }
+            waitForGuard(0)
+            return
         }
-        val route = opened.view.url?.substringAfter('#', "")?.substringBefore('?')
-        if (route == "" || route == "/") checkHome(0)
+        resumeNative(opened)
+    }
+
+    private fun resumeNative(opened: Showcase) {
+        serverEntry = null
+        navigation.resume()
+        renderLayer(opened)
     }
 
     // Back is also unhandled on the pairing and profile screens. Only the server's
@@ -428,13 +491,12 @@ class TouchTvActivity : ComponentActivity() {
     }
 
     private fun openTitle(id: String) {
-        val opened = showcase ?: return
-        if ((layer != TvLayer.PICKER && layer != TvLayer.MIX && layer != TvLayer.PLAYER) ||
-            playing || !opened.connected || opened.inPanel || id.isBlank()) return
-        navigation.openTitle()
-        val route = JSONObject.quote("/title/" + Uri.encode(id, ":"))
-        renderLayer(opened)
-        opened.view.evaluateJavascript("location.hash = $route", null)
+        if (!playing && layer != TvLayer.SHOWCASE) navigation.openTitle(id)
+    }
+
+    private fun playTrailer(id: String, trailer: TrailerTitle) {
+        val active = catalog
+        trailers.open(trailer) { active === catalog && navigation.title == id && layer != TvLayer.SHOWCASE }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -445,7 +507,11 @@ class TouchTvActivity : ComponentActivity() {
             when (layer) {
                 TvLayer.SHOWCASE -> if (showcase?.openTrailer() != true) requestHub(exitIfUnavailable = false)
                 TvLayer.HUB -> dismissMenu()
-                TvLayer.MIX, TvLayer.PICKER, TvLayer.PLAYER -> showLayer(TvLayer.HUB)
+                else -> {
+                    val id = navigation.title
+                    val trailer = id?.let { TrailerTitle.parse(it) }
+                    if (trailer != null) playTrailer(id, trailer) else showLayer(TvLayer.HUB)
+                }
             }
         }
         return true
@@ -460,11 +526,15 @@ class TouchTvActivity : ComponentActivity() {
         override fun onMessage(message: ShowcaseMessage) {
             when (message) {
                 ShowcaseMessage.Ready -> {
-                    restoreAfterTitle()
+                    restoreNative()
                     syncLauncher()
                 }
                 ShowcaseMessage.NetworkOnline -> Unit
-                ShowcaseMessage.BackUnhandled -> requestHub(exitIfUnavailable = true)
+                ShowcaseMessage.BackUnhandled -> {
+                    val opened = showcase ?: return
+                    if (!manualShowcase && navigation.returnTo != null && !playing) resumeNative(opened)
+                    else requestHub(exitIfUnavailable = true)
+                }
                 ShowcaseMessage.PlayerMenu -> Unit
                 ShowcaseMessage.TvShortcut.PICKER -> requestHub(false, TvLayer.PICKER)
                 ShowcaseMessage.TvShortcut.PLAYER -> requestHub(false, TvLayer.PLAYER)
@@ -486,27 +556,30 @@ class TouchTvActivity : ComponentActivity() {
                 showcase?.view?.evaluateJavascript("window.dispatchEvent(new Event('tt-tv-route'))", null)
             }
             if (home) {
-                restoreAfterTitle()
+                restoreNative()
                 syncLauncher()
                 return
             }
-            if (layer != TvLayer.SHOWCASE) showLayer(TvLayer.SHOWCASE)
             if (path == "/profiles" || path == "/connect" || path.startsWith("/guest/")) {
                 withdrawLauncher()
                 resetCatalog()
-            }
+            } else restoreNative()
         }
 
         private fun resetCatalog() {
             navigation.reset()
+            navigation.show(TvLayer.SHOWCASE)
+            serverEntry = "/"
+            manualShowcase = false
             catalog?.clear()
             val opened = showcase ?: return
             catalog = catalogFor(base, opened)
         }
 
         override fun onPageStarted() {
+            if (!openingDocument) resetCatalog()
+            openingDocument = false
             showLayer(TvLayer.SHOWCASE)
-            resetCatalog()
             player.release()
         }
 
@@ -526,8 +599,8 @@ class TouchTvActivity : ComponentActivity() {
         override fun handleOnBackPressed() {
             val opened = showcase
             when {
-                layer == TvLayer.PICKER || layer == TvLayer.MIX || layer == TvLayer.PLAYER -> useServer()
                 layer == TvLayer.HUB -> dismissMenu()
+                opened != null && layer != TvLayer.SHOWCASE -> if (!navigation.back()) finish()
                 opened != null -> if (!opened.back()) finish()
                 // Back на экране подключения возвращает к адресу, как на webOS
                 screen.value is ShellScreen.Connecting -> showAddress()

@@ -36,10 +36,8 @@
   <string name="pick_for_you_context">Based on your watch history and ratings · %1$d</string>
   <string name="pick_popular">Popular now</string>
   <string name="pick_similar">Similar to what you started</string>
-  <string name="tv_pick_no_movies">The catalog has no movies.</string>
   <string name="tv_pick_failed">Couldn\'t pick a movie.</string>
   <string name="tv_pick_choosing">Picking a movie…</string>
-  <string name="tv_pick_open">Open</string>
   <string name="tv_pick_searching">Searching…</string>
   <string name="tv_pick_back_to_server">Back to server</string>
   <string name="tv_pick_refresh_feed">Refresh recommendations</string>

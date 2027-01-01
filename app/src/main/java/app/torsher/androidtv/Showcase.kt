@@ -135,9 +135,10 @@ class Showcase(
         }
     }
 
-    fun load() {
+    fun load(route: String = "/") {
+        require(route.startsWith('/') && !route.startsWith("//") && '#' !in route)
         view.post { view.requestFocus() }
-        view.loadUrl(showcaseUrl(base, tv))
+        view.loadUrl(showcaseUrl(base, tv) + if (route == "/") "" else "#$route")
     }
 
     fun deferImages(defer: Boolean) {

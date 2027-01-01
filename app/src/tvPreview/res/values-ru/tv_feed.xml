@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_feed_for_you">Для вас</string>
+    <string name="tv_home">Главная</string>
+    <string name="tv_feed_history">По вашим просмотрам</string>
+</resources>

@@ -2,7 +2,9 @@ package app.torsher.androidtv
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -21,75 +23,125 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-internal enum class TvLayer(val label: Int) {
-    MIX(R.string.tv_collections), PICKER(R.string.pick_heading), PLAYER(R.string.nav_player),
-    SHOWCASE(R.string.tv_showcase), HUB(R.string.nav_settings),
+internal enum class TvLayer(val label: Int, val section: String? = null) {
+    MIX(R.string.tv_home, "all"), MOVIES(R.string.nav_movies, "movies"),
+    SERIES(R.string.nav_series, "series"), PICKER(R.string.pick_heading),
+    MINE(R.string.touch_mine), SEARCH(R.string.touch_search), HUB(R.string.nav_settings),
+    LIBRARY(R.string.touch_library, "library"), PLAYER(R.string.nav_player),
+    SHOWCASE(R.string.tv_showcase),
 }
 
-/** The server owns Home. Touch may resume a shelf only after opening a title from it. */
 internal class TvNavigation {
-    var content by mutableStateOf(TvLayer.SHOWCASE)
+    var content by mutableStateOf(TvLayer.MIX)
         private set
     var menuOpen by mutableStateOf(false)
         private set
     val current get() = if (menuOpen) TvLayer.HUB else content
+    var title by mutableStateOf<String?>(null)
+        private set
     var returnTo: TvLayer? = null
         private set
+    private val history = mutableListOf<TvLayer>()
 
     fun show(next: TvLayer) {
         menuOpen = next == TvLayer.HUB
-        if (!menuOpen) content = next
+        if (menuOpen) return
+        if (next != content && next != TvLayer.SHOWCASE) {
+            title = null
+            val previous = returnTo ?: content
+            returnTo = null
+            history.remove(next)
+            if (next == TvLayer.MIX) history.clear()
+            else if (previous != TvLayer.SHOWCASE && previous != next) {
+                history.remove(previous)
+                history.add(previous)
+            }
+        }
+        content = next
     }
 
-    fun openTitle() {
-        check(content == TvLayer.MIX || content == TvLayer.PICKER || content == TvLayer.PLAYER)
-        returnTo = content
+    fun openTitle(id: String) {
+        if (titleKey.matches(id)) title = id
+    }
+
+    fun openServer() {
+        if (content != TvLayer.SHOWCASE) returnTo = content
         show(TvLayer.SHOWCASE)
     }
 
     fun reset() {
         returnTo = null
-        show(TvLayer.SHOWCASE)
+        history.clear()
+        title = null
+        menuOpen = false
+        content = TvLayer.MIX
     }
 
-    fun resume(target: TvLayer) {
-        if (target != returnTo || current != TvLayer.SHOWCASE) return
+    fun resume() {
+        if (content != TvLayer.SHOWCASE) return
+        content = returnTo ?: TvLayer.MIX
         returnTo = null
-        show(target)
+        menuOpen = false
+    }
+
+    fun back(): Boolean {
+        when {
+            menuOpen -> menuOpen = false
+            title != null -> title = null
+            history.isNotEmpty() -> content = history.removeAt(history.lastIndex)
+            content != TvLayer.MIX -> reset()
+            else -> return false
+        }
+        return true
     }
 }
 
-/** The server rail stays in the WebView. The switcher belongs to native pages. */
+private val mainTabs = listOf(TvLayer.MIX, TvLayer.MOVIES, TvLayer.SERIES, TvLayer.PICKER,
+    TvLayer.MINE, TvLayer.SEARCH, TvLayer.HUB)
+
 @Composable
 internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(active) { if (active != TvLayer.PICKER) first.requestFocus() }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = tvInset, vertical = 10.dp)
-            .selectableGroup().focusRestorer().focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (page in TvLayer.entries) {
-            var focused by remember { mutableStateOf(false) }
-            val chosen = active == page
-            val modifier = if (page == active) Modifier.focusRequester(first) else Modifier
-            Box(
-                modifier.onFocusChanged { focused = it.isFocused }
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(if (focused) Palette.focus else Color.Transparent)
+    val current = if (active == TvLayer.LIBRARY) TvLayer.MINE else active
+    val tabs = if (current == TvLayer.PLAYER) mainTabs + TvLayer.PLAYER else mainTabs
+    LaunchedEffect(current) {
+        if (current in tabs && current != TvLayer.PICKER) first.requestFocus()
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = TvGutter).height(48.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.brand_mark), null, Modifier.size(26.dp))
+        Label("Torsher Touch", 17, Modifier.padding(start = 4.dp, end = 24.dp), bold = true, lines = 1)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup()
+            .focusRestorer().focusGroup(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (page in tabs) {
+                var focused by remember(page) { mutableStateOf(false) }
+                val chosen = current == page
+                val modifier = if (chosen) Modifier.focusRequester(first) else Modifier
+                val label = stringResource(page.label)
+                val color = if (focused) Palette.accentInk else Palette.text
+                Box(modifier.onFocusChanged { focused = it.isFocused }
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (focused) Palette.accentFill else Color.Transparent)
                     .selectable(selected = chosen, role = Role.Tab) { select(page) }
-                    .heightIn(min = 40.dp).padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Label(stringResource(page.label), 16, bold = true, lines = 1, color = when {
-                    focused -> TvBackdrop
-                    chosen -> Palette.accent
-                    else -> Palette.text
-                })
+                    .height(36.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                    if (page == TvLayer.SEARCH || page == TvLayer.HUB) {
+                        val icon = if (page == TvLayer.SEARCH) R.drawable.nav_search else R.drawable.nav_settings
+                        Image(painterResource(icon), label, Modifier.size(21.dp), colorFilter = ColorFilter.tint(color))
+                    } else {
+                        Label(label, 15, bold = true, lines = 1, color = color)
+                    }
+                    if (chosen && !focused) {
+                        Box(Modifier.align(Alignment.BottomCenter).height(3.dp).width(28.dp)
+                            .background(Gold, RoundedCornerShape(2.dp)))
+                    }
+                }
             }
         }
     }
@@ -112,7 +164,7 @@ internal fun TvHub(onShowcase: () -> Unit, onCollections: () -> Unit, onPick: ()
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TvOption(R.string.pick_heading, onPick, Modifier.focusRequester(first))
-                TvOption(R.string.tv_collections, onCollections)
+                TvOption(R.string.tv_home, onCollections)
                 TvOption(R.string.nav_player, onPlayer)
                 TvOption(R.string.tv_showcase, onShowcase)
                 Box(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(1.dp).background(Palette.glass))

@@ -39,7 +39,7 @@ private fun JSONObject.words(key: String): List<String> {
     }
 }
 
-private fun JSONObject.titleMeta(resources: Resources): String = buildList {
+internal fun JSONObject.titleMeta(resources: Resources): String = buildList {
     val year = optInt("year")
     val end = optInt("endYear")
     if (year > 0) add(when {
@@ -62,14 +62,14 @@ private fun JSONObject.titleMeta(resources: Resources): String = buildList {
     detail("certification").takeIf { it.isNotEmpty() }?.let { add(it) }
 }.joinToString("  ·  ")
 
-private fun JSONObject.scoreLine(): String = parts("ratings").mapNotNull {
+internal fun JSONObject.scoreLine(): String = parts("ratings").mapNotNull {
     val source = it.detail("label").ifBlank { it.detail("provider") }
     val value = it.optDouble("value")
     if (source.isBlank() || !value.isFinite()) null
     else "$source " + String.format(Locale.ROOT, "%.1f", value)
 }.joinToString("     ")
 
-private fun JSONObject.facts(extra: JSONObject?, resources: Resources): List<Pair<String, String>> = buildList {
+internal fun JSONObject.facts(extra: JSONObject?, resources: Resources): List<Pair<String, String>> = buildList {
     val locale = resources.configuration.locales[0] ?: Locale.getDefault()
     fun fact(@StringRes name: Int, value: String) {
         if (value.isNotBlank()) add(resources.getString(name) to value)

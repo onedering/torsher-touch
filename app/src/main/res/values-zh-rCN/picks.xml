@@ -36,10 +36,8 @@
   <string name="pick_for_you_context">根据观看历史和评分 · %1$d</string>
   <string name="pick_popular">当前热门</string>
   <string name="pick_similar">与正在观看的内容相似</string>
-  <string name="tv_pick_no_movies">目录中没有电影。</string>
   <string name="tv_pick_failed">无法挑选电影。</string>
   <string name="tv_pick_choosing">正在挑选电影…</string>
-  <string name="tv_pick_open">打开</string>
   <string name="tv_pick_searching">正在搜索…</string>
   <string name="tv_pick_back_to_server">返回服务器</string>
   <string name="tv_pick_refresh_feed">刷新推荐</string>

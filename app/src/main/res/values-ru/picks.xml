@@ -36,10 +36,8 @@
   <string name="pick_for_you_context">По всей истории и оценкам · %1$d</string>
   <string name="pick_popular">Сейчас популярно</string>
   <string name="pick_similar">Похоже на начатое</string>
-  <string name="tv_pick_no_movies">В каталоге нет фильмов.</string>
   <string name="tv_pick_failed">Не удалось подобрать фильм.</string>
   <string name="tv_pick_choosing">Выбираем фильм…</string>
-  <string name="tv_pick_open">Открыть</string>
   <string name="tv_pick_searching">Ищем…</string>
   <string name="tv_pick_back_to_server">К серверу</string>
   <string name="tv_pick_refresh_feed">Обновить рекомендации</string>

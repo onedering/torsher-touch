@@ -1,7 +1,8 @@
 package app.torsher.androidtv
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -28,6 +29,7 @@ class TvHomeRowsTest {
 
     @Volatile private var selected = true
     private var target = ""
+    private val visible = mutableStateOf(true)
     private val topics = CopyOnWriteArrayList<String>()
     private val api = NativeCatalog(
         base = "https://example.invalid",
@@ -42,6 +44,9 @@ class TvHomeRowsTest {
                         {"id":"entry","titleId":"resume","title":"Продолжение"}
                     ]}]}"""
                 )
+                "/api/mine/v1/watched", "/api/mine/v1/diary", "/api/mine/v1/recommendation-exclusions",
+                "/api/mine/items", "/api/home/continue", "/api/catalog/trending" ->
+                    JSONObject("""{"total":0,"items":[]}""")
                 "/api/catalog/discover" -> {
                     val genre = uri.query.substringAfter("genre=").substringBefore('&')
                     topics.add(genre)
@@ -57,9 +62,11 @@ class TvHomeRowsTest {
     private fun show() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
-            Column {
-                TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
-                TvHomeRows(api, mix, open = { target = it }, fallback = { target = "server" })
+            val holder = rememberSaveableStateHolder()
+            if (visible.value) holder.SaveableStateProvider("home") {
+                TvHomeRows(api, mix, open = { target = it }, fallback = { target = "server" }) {
+                    TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
+                }
             }
         }
     }
@@ -76,31 +83,32 @@ class TvHomeRowsTest {
         compose.waitForIdle()
     }
 
-    @Test fun onlyAnExplicitTouchTitleCanRestoreAnExtraShelf() {
+    @Test fun nativeHomeSurvivesVisitsAndAccountResetDropsAllHistory() {
         val nav = TvNavigation()
-        assertEquals(TvLayer.SHOWCASE, nav.current)
+        assertEquals(TvLayer.MIX, nav.current)
         assertEquals(null, nav.returnTo)
+        nav.show(TvLayer.MOVIES)
+        nav.show(TvLayer.PICKER)
         nav.show(TvLayer.HUB)
-        assertEquals(TvLayer.SHOWCASE, nav.content)
-        nav.show(nav.content)
-        for (page in listOf(TvLayer.MIX, TvLayer.PICKER, TvLayer.PLAYER)) {
-            nav.show(page)
-            nav.show(TvLayer.HUB)
-            assertEquals(page, nav.content)
-            nav.show(nav.content)
-            nav.openTitle()
-            assertEquals(TvLayer.SHOWCASE, nav.current)
-            assertEquals(page, nav.returnTo)
-            nav.resume(page)
-            assertEquals(page, nav.current)
-            assertEquals(null, nav.returnTo)
-            nav.openTitle()
-            // An account change or fresh page must invalidate any delayed return.
-            nav.reset()
-            nav.resume(page)
-            assertEquals(TvLayer.SHOWCASE, nav.current)
-            assertEquals(null, nav.returnTo)
-        }
+        assertEquals(TvLayer.PICKER, nav.content)
+        nav.back()
+        nav.openTitle("tmdb:movie:12")
+        nav.openServer()
+        assertEquals(TvLayer.SHOWCASE, nav.current)
+        assertEquals(TvLayer.PICKER, nav.returnTo)
+        nav.resume()
+        assertEquals(TvLayer.PICKER, nav.current)
+        assertEquals("tmdb:movie:12", nav.title)
+        nav.back()
+        assertEquals(null, nav.title)
+        nav.back()
+        assertEquals(TvLayer.MOVIES, nav.current)
+        nav.openServer()
+        nav.reset()
+        nav.resume()
+        assertEquals(TvLayer.MIX, nav.current)
+        assertEquals(null, nav.returnTo)
+        assertEquals(false, nav.back())
     }
 
     @Test fun touchPanelOpensPickerCollectionsLightingAndUpdateWithRemote() {
@@ -138,9 +146,8 @@ class TvHomeRowsTest {
     @Test fun playerTabOffersResumeWithoutRequestingDiscoveryGenres() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
-            Column {
+            TvHomeRows(api, mix, open = { target = it }, fallback = {}, playerOnly = true) {
                 TvTopTabs(TvLayer.PLAYER) { target = it.name }
-                TvHomeRows(api, mix, open = { target = it }, fallback = {}, playerOnly = true)
             }
         }
         await("Продолжение")
@@ -167,8 +174,8 @@ class TvHomeRowsTest {
         compose.setContent {
             TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
         }
-        compose.onNodeWithText("Подборки").assertIsFocused()
-        for (page in listOf(TvLayer.PICKER, TvLayer.PLAYER, TvLayer.SHOWCASE, TvLayer.HUB)) {
+        compose.onNodeWithText("Главная").assertIsFocused()
+        for (page in listOf(TvLayer.MOVIES, TvLayer.SERIES, TvLayer.PICKER, TvLayer.MINE, TvLayer.SEARCH, TvLayer.HUB)) {
             press(Key.DirectionRight)
             assertEquals(0, mix.round("all"))
             press(Key.DirectionCenter)
@@ -183,8 +190,6 @@ class TvHomeRowsTest {
         await("Продолжение")
         await("Жанр ${initial.first()}")
         compose.waitUntil(5_000) { topics.size == 3 }
-        compose.onNodeWithText("Подборки").assertIsFocused()
-        press(Key.DirectionDown)
         compose.onNodeWithText("Продолжение").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("resume", target)
@@ -192,9 +197,14 @@ class TvHomeRowsTest {
         compose.onNodeWithText("Жанр ${initial.first()}").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("genre-${initial.first()}", target)
+        compose.runOnIdle { visible.value = false }
+        compose.waitForIdle()
+        compose.runOnIdle { visible.value = true }
+        await("Жанр ${initial.first()}")
+        compose.onNodeWithText("Жанр ${initial.first()}").assertIsFocused()
         press(Key.DirectionUp)
         press(Key.DirectionUp)
-        compose.onNodeWithText("Подборки").assertIsFocused()
+        compose.onNodeWithText("Главная").assertIsFocused()
         press(Key.DirectionCenter)
         val refreshed = homeTopics("all", mix.seed, round = 1).take(3).map { it.genre }
         await("Жанр ${refreshed.first()}")

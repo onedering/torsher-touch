@@ -1,5 +1,6 @@
 """Smoke-test Touch TV on the disposable English Android CI emulator."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 import re
 import sys
@@ -40,8 +41,23 @@ class Fixture(BaseHTTPRequestHandler):
             content_type, body = "text/html; charset=utf-8", PAGE
         elif self.path.startswith("/api/profiles"):
             content_type, body = "application/json", b'{"selected":true,"currentId":"test","items":[{"id":"test","language":"en-US"}]}'
-        elif self.path.startswith("/api/home"):
-            content_type, body = "application/json", b'{"rows":[{"kind":"continue","title":"home.continue","items":[{"id":"entry","titleId":"resume","title":"My episode"}]}]}'
+        elif self.path.startswith("/api/home?"):
+            content_type, body = "application/json", b'{"rows":[{"kind":"continue","title":"home.continue","items":[{"id":"entry","titleId":"resume","title":"My episode","duration":2400,"position":840,"season":1,"episode":2,"mediaFileId":"local-episode"}]}]}'
+        elif self.path.startswith("/api/mine/v1/watched"):
+            content_type, body = "application/json", b'{"total":1,"items":[{"kind":"movie","titleId":"seed","metadata":{"genres":["Drama"]}}]}'
+        elif self.path.startswith("/api/mine/v1/recommendations"):
+            content_type = "application/json"
+            body = json.dumps({"items": [
+                {"card": {"id": f"movie{i}", "kind": "movie", "title": f"Movie {i}"},
+                 "genres": [{"name": "Drama"}]} for i in range(1, 17)
+            ]}).encode()
+        elif self.path.startswith("/api/catalog/titles/"):
+            name = self.path.split("/")[-1].split("?")[0]
+            content_type = "application/json"
+            body = json.dumps({"id": name, "kind": "movie", "title": "Title details",
+                               "year": 2026, "overview": "An evening at the cinema."}).encode()
+        elif self.path.startswith(("/api/catalog/discover", "/api/mine/v1/diary")):
+            content_type, body = "application/json", b'{"items":[],"entries":[]}'
         else:
             self.send_error(404)
             return
@@ -98,20 +114,29 @@ def exercise(port):
     shell("input", "text", f"127.0.0.1:{port}")
     shell("input", "keyevent", "KEYCODE_ENTER")
 
-    wait_for_view(SHOWCASE, hidden=PANEL)
+    wait_for_view("Home", "Continue watching", "For you", "My episode", hidden=SHOWCASE, focus="My episode")
     capture("tv-startup", landscape=True)
+    shell("input", "keyevent", "KEYCODE_DPAD_DOWN")
+    wait_for_view("For you", "Movie 2", focus="Movie 2")
+    shell("input", "keyevent", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_CENTER")
+    wait_for_view("Title details", hidden=SHOWCASE, focus="Watch")
+    capture("tv-title", landscape=True)
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait_for_view("For you", "Movie 4", focus="Movie 4")
+    shell("input", "keyevent", "KEYCODE_MENU")
+    wait_for_view(PANEL, focus="What to watch")
     shell("input", "keyevent", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_CENTER")
     wait_for_view("Player", "My episode", hidden=SHOWCASE, focus="Player")
     capture("tv-resume", landscape=True)
     shell("input", "keyevent", "KEYCODE_DPAD_DOWN")
     wait_for_view("Player", "My episode", hidden=SHOWCASE, focus="My episode")
     shell("input", "keyevent", "KEYCODE_BACK")
-    wait_for_view(SHOWCASE, hidden=PANEL)
+    wait_for_view("For you", "Home", hidden=PANEL, focus="Movie 4")
     shell("input", "keyevent", "KEYCODE_MENU")
     panel_nodes = wait_for_view(PANEL, "HyperHDR", focus="What to watch")
     capture("tv-panel", landscape=True)
     shell("input", "keyevent", "KEYCODE_DPAD_DOWN")
-    wait_for_view(PANEL, focus="Collections")
+    wait_for_view(PANEL, focus="Home")
 
     account_switch = any(node.get("text") == "Switch account" for node in panel_nodes)
     shell("input", "keyevent", *(["KEYCODE_DPAD_DOWN"] * (4 + account_switch)))
@@ -139,8 +164,18 @@ def exercise(port):
     wait_for_view(PANEL, hidden="Low-power mode", focus="HyperHDR")
 
     shell("input", "keyevent", "KEYCODE_BACK")
-    wait_for_view(SHOWCASE, hidden=PANEL)
+    wait_for_view("Home", "For you", hidden=PANEL)
     capture("tv-return", landscape=True)
+
+    # Compatibility mode remains accessible on demand, and can return to native Home.
+    shell("input", "keyevent", "KEYCODE_MENU")
+    wait_for_view(PANEL, focus="What to watch")
+    shell("input", "keyevent", *(["KEYCODE_DPAD_DOWN"] * 3), "KEYCODE_DPAD_CENTER")
+    wait_for_view(SHOWCASE, hidden=PANEL)
+    shell("input", "keyevent", "KEYCODE_MENU")
+    wait_for_view(PANEL, focus="What to watch")
+    shell("input", "keyevent", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_CENTER")
+    wait_for_view("Home", "For you", hidden=SHOWCASE)
 
 
 def check(apk):

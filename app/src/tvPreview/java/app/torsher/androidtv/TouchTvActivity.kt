@@ -225,7 +225,7 @@ class TouchTvActivity : ComponentActivity() {
                             onLanguage = { showLanguagePicker() },
                             onLighting = { showHyperHdrSettings() },
                             onOptions = { optionsOpen = true },
-                            onUpdate = { startActivity(Intent(this, TouchUpdateActivity::class.java)) },
+                            onUpdate = { startActivity(Intent(this@TouchTvActivity, TouchUpdateActivity::class.java)) },
                         )
                     }
                 }

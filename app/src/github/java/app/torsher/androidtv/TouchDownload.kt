@@ -1,6 +1,5 @@
 package app.torsher.androidtv
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -14,7 +13,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -55,19 +53,11 @@ internal suspend fun availableUpdate(tv: Boolean): TouchUpdate? = withContext(Di
 }
 
 internal fun selectTouchUpdate(releases: JSONArray, current: TouchRelease, tv: Boolean): TouchUpdate? {
-    var latest = current
-    var latestItem: JSONObject? = null
-    for (index in 0 until releases.length()) {
-        val item = releases.optJSONObject(index) ?: continue
-        if (item.optBoolean("draft")) continue
-        val release = touchRelease(item.optString("tag_name")) ?: continue
-        if (current.prerelease == null && (item.optBoolean("prerelease") || release.prerelease != null)) continue
-        if (release > latest) {
-            latest = release
-            latestItem = item
-        }
-    }
-    val item = latestItem ?: return null
+    val latest = newestRelease(releases, allowPreviews = current.prerelease != null) ?: return null
+    if (latest <= current) return null
+    val item = (0 until releases.length()).mapNotNull(releases::optJSONObject)
+        .singleOrNull { !it.optBoolean("draft") && it.optString("tag_name") == latest.tag }
+        ?: throw IOException("Ambiguous newer release")
     val filename = updateApkName(latest, tv)
     val assets = item.optJSONArray("assets") ?: throw IOException("Release has no assets")
     val asset = (0 until assets.length()).mapNotNull(assets::optJSONObject)
@@ -211,7 +201,6 @@ private suspend fun InputStream.copyLimitedTo(output: OutputStream, limit: Long,
     }
 }
 
-@SuppressLint("PackageManagerGetSignatures")
 @Suppress("DEPRECATION")
 private fun verifyInstalledPackage(context: Context, file: File, release: TouchRelease) {
     val manager = context.packageManager

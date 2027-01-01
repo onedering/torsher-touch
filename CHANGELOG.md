@@ -1,5 +1,19 @@
 # История изменений
 
+## [1.12.0-003](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-003) · 1 января 2027
+
+### Русский
+
+- В Touch TV раздел «О приложении» показывает версию установленного клиента и автора адаптации onedering. Сведения о сервере Torsher и его авторе Антоне Решетове сохранены.
+- С версии 1.12.0-002 выбери «Меню → Обновить приложение» на ТВ или «Профиль → О программе → Обновить приложение» на телефоне. Для более ранних версий установи APK поверх текущего.
+- Отображение строки зависит от разметки витрины. Проверка на физическом ТВ остаётся открытой.
+
+### English
+
+- Touch TV’s About screen now shows the installed client version and credits onedering for the adaptation. Torsher server details and the original credit to Anton Reshetov remain visible.
+- From 1.12.0-002, choose Menu → Update app on TV or Profile → About → Update app on mobile. For older builds install the APK over the existing app.
+- The credit depends on the storefront layout. Verification on a physical TV is pending.
+
 ## [1.12.0-002](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002) · 1 января 2027
 
 ### Русский

@@ -11,7 +11,7 @@
   <string name="about_heading">О приложении</string>
   <string name="about_description">Неофициальный клиент для Android на основе Torsher для Android TV.</string>
   <string name="about_privacy">Конфиденциальность</string>
-  <string name="about_port_author">Автор адаптации · onedering\u0020\u0020↗</string>
+  <string name="about_port_author">Автор адаптации · onedering</string>
   <string name="about_source">Исходный код · Torsher Touch\u0020\u0020↗</string>
   <string name="about_original">Оригинальный проект · Torsher\u0020\u0020↗</string>
   <string name="privacy_notice_asset">privacy.md</string>

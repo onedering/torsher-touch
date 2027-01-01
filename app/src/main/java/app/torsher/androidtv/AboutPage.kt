@@ -143,7 +143,7 @@ class AboutPage @JvmOverloads constructor(activity: android.content.Context, clo
         if (activity is ComponentActivity) {
             page.addView(button(context.getString(R.string.about_privacy)) { activity.showPrivacyNotice() })
         }
-        page.addView(button(context.getString(R.string.about_port_author)) { open("https://github.com/onedering") })
+        page.addView(button(context.getString(R.string.about_port_author) + "  ↗") { open("https://github.com/onedering") })
         page.addView(button(context.getString(R.string.about_source)) { open(PROJECT) })
         page.addView(button(context.getString(R.string.about_original)) { open("https://github.com/torsher-app/torsher") })
     }

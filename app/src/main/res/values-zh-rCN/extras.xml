@@ -11,7 +11,7 @@
   <string name="about_heading">关于应用</string>
   <string name="about_description">基于 Android TV 版 Torsher 的非官方 Android 客户端。</string>
   <string name="about_privacy">隐私</string>
-  <string name="about_port_author">Android 适配 · onedering\u0020\u0020↗</string>
+  <string name="about_port_author">Android 适配 · onedering</string>
   <string name="about_source">源代码 · Torsher Touch\u0020\u0020↗</string>
   <string name="about_original">原始项目 · Torsher\u0020\u0020↗</string>
   <string name="privacy_notice_asset">privacy-en.md</string>

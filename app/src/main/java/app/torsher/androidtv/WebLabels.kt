@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 // Only labels used by Touch overlays cross into the page. The server owns its own translations.
 private val overlayLabels = intArrayOf(
-    R.string.extras_close, R.string.nav_catalog, R.string.nav_library,
+    R.string.about_port_author, R.string.extras_close, R.string.nav_catalog, R.string.nav_library,
     R.string.nav_movies, R.string.nav_series, R.string.nav_player, R.string.pick_all_years,
     R.string.pick_anime, R.string.pick_another, R.string.pick_any,
     R.string.pick_cartoon_series, R.string.pick_cartoons, R.string.pick_catalog_unavailable,

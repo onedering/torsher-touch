@@ -11,6 +11,7 @@ from web_labels import localize
 
 css = Path(sys.argv[1]).read_text()
 scope = re.search(r'\.rail__items\[(data-v-\w+)\]', css)[1]
+about_scope = re.search(r'\.about__app\[(data-v-\w+)\]', css)[1]
 asset = Path('app/src/tvPreview/assets/tv-rail.js').read_text()
 labels = ['Поиск', 'Главное', 'Фильмы', 'Сериалы', 'Каталог', 'Моё', 'Библиотека',
           'Профиль', 'Комната', 'Настройки', 'О приложении']
@@ -58,11 +59,38 @@ for (const link of links) {
   check(label.scrollWidth <= label.clientWidth + 1, 'clipped: ' + label.textContent);
   check(link.getBoundingClientRect().height >= innerHeight * .045, 'shortcut too small');
 }
-document.title = JSON.stringify(errors);
+// The Android route event can precede Vue's render, including on pushState.
+const app = document.getElementById('app');
+const route = () => window.dispatchEvent(new Event('tt-tv-route'));
+window.TorsherShell = Object.freeze({version:'1.12.0-023'});
+location.hash = '/about?source=rail';
+route();
+app.innerHTML = '<main ABOUT_SCOPE class="screen about"><h1 ABOUT_SCOPE class="about__app">Torsher</h1>' +
+  '<p ABOUT_SCOPE class="about__muted">© 2026 Anton Reshetov</p>' +
+  '<dl ABOUT_SCOPE class="facts"><dt>Версия</dt><dd>1.12.0</dd></dl><button>Назад</button></main>';
+const back = app.querySelector('button');
+back.focus();
+Promise.resolve().then(() => {
+  const credit = app.querySelector('[data-touch-credit]');
+  check(credit && credit.textContent === 'Torsher Touch TV 1.12.0-023 · Автор адаптации · onedering', 'client credit');
+  check(credit && credit.scrollWidth <= credit.clientWidth && credit.getBoundingClientRect().bottom < innerHeight, 'credit clipped');
+  check(app.querySelector('p').textContent === '© 2026 Anton Reshetov' &&
+        app.querySelector('dd').textContent === '1.12.0', 'server details changed');
+  route();
+  check(app.querySelectorAll('[data-touch-credit]').length === 1, 'duplicate');
+  selected(back);
+  location.hash = '/settings';
+  route();
+  if (credit) credit.remove();
+  return Promise.resolve();
+}).then(() => {
+  check(!app.querySelector('[data-touch-credit]'), 'credit outside About');
+  document.title = JSON.stringify(errors);
+});
 """
 with tempfile.TemporaryDirectory() as work:
     page = Path(work) / 'rail.html'
-    page.write_text(fixture + '<script>' + test + '</script>')
+    page.write_text(fixture + '<script>' + test.replace('ABOUT_SCOPE', about_scope) + '</script>')
     for width, height in [(960, 540), (1280, 720), (1920, 1080)]:
         cmd = [os.environ['CHROME'], '--disable-gpu', '--disable-background-networking',
                '--host-resolver-rules=MAP * ~NOTFOUND', f'--user-data-dir={work}/profile',

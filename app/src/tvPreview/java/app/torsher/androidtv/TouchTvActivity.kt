@@ -473,8 +473,11 @@ class TouchTvActivity : ComponentActivity() {
         override fun onRoute(route: String) {
             revision++
             val path = route.substringBefore('?')
-            if (path == "/" || path.isEmpty()) {
-                showcase?.view?.evaluateJavascript("window.dispatchEvent(new Event('tt-tv-home'))", null)
+            val home = path == "/" || path.isEmpty()
+            if (home || path == "/about") {
+                showcase?.view?.evaluateJavascript("window.dispatchEvent(new Event('tt-tv-route'))", null)
+            }
+            if (home) {
                 restoreAfterTitle()
                 syncLauncher()
                 return

@@ -52,19 +52,37 @@
     row.style.setProperty('--rail-circle', 'calc(var(--u) * ' + (count > 12 ? 52 : 56) + ')');
   }
 
+  const onAbout = () => location.hash.split('?')[0] === '#/about';
+  function showClient() {
+    const credit = app.querySelector('main.about > .about__app + p.about__muted');
+    if (!credit || (credit.nextElementSibling && credit.nextElementSibling.hasAttribute('data-touch-credit'))) return;
+    const line = document.createElement('div');
+    line.dataset.touchCredit = '';
+    line.style.margin = '0 0 var(--space-4, .6em)';
+    line.style.color = 'var(--color-text-muted, inherit)';
+    const name = document.createElement('strong');
+    name.style.color = 'var(--color-text, inherit)';
+    const version = window.TorsherShell && window.TorsherShell.version;
+    name.textContent = ['Torsher Touch TV', version].filter(Boolean).join(' ');
+    line.append(name, ' · ' + ttText.about_port_author);
+    credit.after(line);
+  }
+
   const watch = new MutationObserver(() => {
-    if (!onHome()) watch.disconnect();
+    if (onAbout()) showClient();
+    else if (!onHome()) watch.disconnect();
     else if (!rail || !rail.isConnected || links.some(button => !button.isConnected)) install();
   });
   function route() {
     watch.disconnect();
-    if (onHome()) {
-      install();
+    if (onHome() || onAbout()) {
+      if (onAbout()) showClient();
+      else install();
       watch.observe(app, { childList: true, subtree: true });
     }
   }
   window.addEventListener('hashchange', route);
-  window.addEventListener('tt-tv-home', route);
+  window.addEventListener('tt-tv-route', route);
   // Vue Router can use pushState without a hashchange. Install on focus as well.
   window.addEventListener('focusin', event => {
     if (event.target.closest && event.target.closest(selector) && onHome()) install();

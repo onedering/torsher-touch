@@ -61,11 +61,13 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     'Film.1080p.SBS.BluRay', 'Film.3D.H-SBS', 'Feature.side-by-side.1080p',
     'Film.OU.1080p', 'Film [ou] BluRay', 'Film.720p.ou', 'Film.Half.Over-Under.1080p', 'Film OU',
     'Film (Top/Bottom) 2160p', 'Film.Name.3D.BluRay', 'Film.FullOU.1080p',
+    'Фильм [Горизонтальная стереопара]', 'Фильм.3Д.1080p', 'Фильм (стерео-пара)',
   ].map(title => row(list, title));
   const mono = [
     'Film 1920x1080', 'Film 3840x2160 4K HDR', 'Film.1080p.WEB-DL',
     'Film.SBStudio.3DPrint', 'Film.OUniversal', 'L\\'amour ou la mort 1080p', 'LA VIE OU LA MORT 1080p',
     'Film 3D 2D edition 1080p', '2D Film 4K',
+    'Фильм 2Д 1080p', 'Фильм звук стерео', 'Курс 3Дизайна',
   ].map(title => row(list, title));
   const addon = row(list, 'Addon release (Full SBS)', true);
   const alreadyHidden = row(list, 'Hidden source');

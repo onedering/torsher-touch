@@ -12,8 +12,8 @@
     ['side by side', 'over under', 'top bottom', 'bottom top'].map(name => name.replaceAll(' ', separator + '*')).join('|') +
     ')|' + packing + '(?:ou|tb|tab)',
   );
-  const mono = token('2d');
-  const stereo = token('3d');
+  const mono = token('2[dд]');
+  const stereo = token('3[dд]|стерео' + separator + '*пара');
   // "ou" also occurs in titles as a word. Treat it as a layout in brackets,
   // next to a release tag, or as an uppercase suffix.
   const shortLayout = '(?:ou|tb|tab)';

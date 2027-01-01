@@ -104,15 +104,19 @@ def wait_for_launcher():
     raise RuntimeError("Android launcher did not finish starting")
 
 
-def form(*, landscape=False, error=False, first_launch=False):
+def form(*, landscape=False, error=False):
     tree, field, texts = ElementTree.Element("empty"), None, []
+    waited_for_launcher = False
     for _ in range(8):
         if "dumped" not in dump_window("/sdcard/window.xml").lower():
             continue
         xml = shell("cat", "/sdcard/window.xml")
         tree = ElementTree.fromstring(xml)
-        if first_launch and wait_on_pixel_launcher(tree):
-            first_launch = False
+        # A density or display-size change also restarts Pixel Launcher. Wait
+        # once for that specific system dialog, then require the actual form.
+        if not waited_for_launcher and wait_on_pixel_launcher(tree):
+            waited_for_launcher = True
+            time.sleep(1)
             continue
         nodes = [node for node in tree.iter("node") if node.get("package") == APP]
         field = next((node for node in nodes if node.get("class") == "android.widget.EditText"), None)
@@ -144,7 +148,7 @@ def check(apk):
     shell("wm", "dismiss-keyguard")
     wait_for_launcher()
     launch()
-    form(first_launch=True)
+    form()
     if QUEST:
         # Test Horizon's flat panel and the private updater with a synthetic
         # account. The Android emulator does not implement OpenXR.

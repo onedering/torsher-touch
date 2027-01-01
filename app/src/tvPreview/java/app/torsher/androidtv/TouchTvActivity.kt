@@ -155,7 +155,7 @@ class TouchTvActivity : ComponentActivity() {
                             onPrivacy = { showPrivacyNotice() },
                             onLanguage = { showLanguagePicker() },
                             onLighting = { showHyperHdrSettings() },
-                            onUpdate = { startActivity(Intent(this, TouchUpdateActivity::class.java)) },
+                            onUpdate = { startActivity(Intent(this@TouchTvActivity, TouchUpdateActivity::class.java)) },
                         )
                     }
                 }

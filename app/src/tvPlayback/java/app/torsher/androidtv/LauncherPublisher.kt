@@ -14,6 +14,7 @@ import android.os.Build
 import android.provider.BaseColumns._ID
 import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
 import androidx.tvprovider.media.tv.PreviewChannel
 import androidx.tvprovider.media.tv.PreviewChannelHelper
@@ -175,9 +176,9 @@ private class LauncherProvider(private val app: Context) {
         val byKey = existing.groupBy(ProgramRow::key)
         val hidden = existing.filter(ProgramRow::dismissed)
         if (hidden.isNotEmpty()) {
-            val edit = dismissals.edit()
-            for (row in hidden) edit.putBoolean(row.key, true)
-            check(edit.commit())
+            dismissals.edit(commit = true) {
+                for (row in hidden) putBoolean(row.key, true)
+            }
         }
         val operations = ArrayList<ContentProviderOperation>()
         val keptIds = mutableSetOf<Long>()
@@ -209,7 +210,7 @@ private class LauncherProvider(private val app: Context) {
         val row = programRows(feed, uri).singleOrNull() ?: return
         // A launcher broadcast cannot be trusted to change the state of a visible item.
         if (!row.dismissed) return
-        check(dismissals.edit().putBoolean(row.key, true).commit())
+        dismissals.edit(commit = true) { putBoolean(row.key, true) }
         resolver.delete(uri, null, null)
     }
 

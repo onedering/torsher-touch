@@ -1,22 +1,20 @@
 # История изменений
 
-## [1.12.0-002-beta9](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002-beta9) · 1 января 2027
+## [1.12.0-002](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-002) · 1 января 2027
 
 ### Русский
 
-- **Обновления из приложения.** На Android TV открой «Меню → Обновить приложение», на телефоне или планшете «Профиль → О программе → Обновить приложение». Выбери «Проверить обновления» и скачай новую версию. Touch проверяет SHA-256, пакет, версию и подпись. Установку подтверждаешь в Android.
-- **Первый переход.** Установи APK Beta 9 своей платформы поверх предыдущего. Кнопка пригодится для следующих выпусков. Бета видит предварительные и стабильные версии.
-- **Подстройка под частоту кадров видео.** В этом режиме Touch TV ждёт новый кадр от Media3 и может брать до 30 образцов в секунду. При перегрузке захват замедляется. Также убрали обводку фокуса вокруг видеослоя при запуске.
-- **HyperHDR.** Для слабого ТВ включи экономный режим, сохрани и заново открой видео. До четырёх захватов в секунду, при нагрузке до двух. Пока подсветка ждёт ответа, новые копии кадра не создаются. Разрешение видео и HDR сохраняются.
-- С Beta 3 также добавили подбор и плеер в меню витрины ТВ, перемотку по шкале на телефоне и автопереход по файлам на обеих платформах.
+- **Обновления из приложения.** Установи APK своей платформы поверх предыдущего. Для следующих выпусков открой «Меню → Обновить приложение» на ТВ или «Профиль → О программе → Обновить приложение» на телефоне. Touch проверяет SHA-256, пакет, версию и подпись. Установку подтверждаешь в Android.
+- **Главный экран Android TV.** В «Меню → Главный экран и плеер» можно разрешить показ незаконченных просмотров в общей строке и отдельного канала с подборкой. Обе полки по умолчанию выключены. Видимость зависит от лаунчера.
+- **Плеер.** На ТВ появились кнопки паузы и перемотки по центру. Убрана обводка фокуса видеослоя. Заставки и титры можно пропускать автоматически, если сервер определил их границы. На телефоне и планшете работает перемотка по шкале. На обеих платформах автопереход умеет искать следующую серию по имени файла.
+- **HyperHDR.** Добавлены подстройка под частоту кадров видео до 30 захватов в секунду и режим энергосбережения до четырёх. При пропусках кадров захват замедляется. Реальная частота зависит от телевизора и сети. После смены режима открой видео заново.
 
 ### English
 
-- **In-app updates.** On Android TV open Menu → Update app. On mobile open Profile → About → Update app. Check for updates and download the correct APK directly. Touch verifies the SHA-256 digest, package, version and signing certificate. Android asks you to confirm installation.
-- **First upgrade.** Install the Beta 9 APK for your device over your current version. Use the new button for future updates. Beta installations can see both beta and stable releases.
-- **Match film frame rate.** Touch TV can now follow Media3 frame events at up to 30 samples per second and back off under load. The video surface no longer draws a focus outline at startup.
-- **HyperHDR.** On low-end TVs enable low-power mode, save and reopen the video. Sampling is capped at four frames per second, or two under load. No extra copies while waiting for a reply. Video resolution and HDR are unchanged.
-- Since Beta 3 we also added discovery and player shortcuts to the TV storefront, timeline scrubbing on mobile and file-based episode continuation on both platforms.
+- **In-app updates.** Install the APK for your device over your current version. For future releases open Menu → Update app on TV or Profile → About → Update app on mobile. Touch checks the digest, package, version and signing certificate. Android asks you to confirm installation.
+- **Android TV home.** Under Menu → TV home & playback, opt into Continue watching and a separate Touch TV recommendations channel. Both are off by default. Visibility depends on the launcher.
+- **Player.** Touch TV adds centered playback controls and hides the video focus outline. Optional intro and credits skipping uses markers supplied by the server. Mobile adds timeline scrubbing. Both platforms support file-based episode continuation.
+- **HyperHDR.** Match film frame rate can follow up to 30 frames per second. Low-power mode caps sampling at four. Both back off when playback drops frames. Actual rates depend on your TV and network. Reopen the video after switching modes.
 
 ## 1.12.0-002-beta8
 

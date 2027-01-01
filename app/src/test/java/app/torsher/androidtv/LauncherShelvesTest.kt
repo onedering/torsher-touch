@@ -3,6 +3,8 @@ package app.torsher.androidtv
 import android.content.Intent
 import androidx.core.net.toUri
 import org.json.JSONObject
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +24,29 @@ class LauncherShelvesTest {
         val resume = launcherEntries(rows, TvOptions(resume = true)).single()
         assertTrue(resume.resume)
         assertEquals(35500, resume.millis("position"))
-        assertFalse(launcherEntries(rows, TvOptions(channel = true)).single().resume)
+        val suggestion = launcherEntries(rows, TvOptions(channel = true)).single()
+        assertFalse(suggestion.resume)
+        assertEquals(0, suggestion.millis("position"))
+        assertEquals(0, suggestion.episode)
+    }
+
+    @Test fun anotherProfileCannotInheritConsentAndWithdrawalSurvivesProviderFailure() = runBlocking {
+        var viewer = "A"
+        val api = NativeCatalog("https://example.invalid", cookieFor = { null }, jsonLoader = { uri ->
+            if (uri.path == "/api/profiles") JSONObject(
+                """{"selected":true,"currentId":"$viewer","items":[{"id":"$viewer"}]}""")
+            else JSONObject("""{"rows":[]}""")
+        })
+        val shelves = LauncherShelves(ApplicationProvider.getApplicationContext())
+        shelves.save(api, shelves.forProfile(api).copy(resume = true))
+        assertTrue(shelves.forProfile(api).resume)
+        viewer = "B"
+        val other = shelves.forProfile(api)
+        assertFalse(other.enabled)
+        shelves.save(api, other.copy(intro = true))
+        assertFalse(shelves.options().enabled)
+        assertTrue(shelves.options().intro)
+        assertTrue(LauncherShelves(ApplicationProvider.getApplicationContext()).pendingRemoval)
     }
 
     @Test fun directPlaybackUsesOnlyKnownFileAndEpisodeOrFallsBackToDetails() {

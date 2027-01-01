@@ -86,7 +86,9 @@ internal fun TvHomeRows(api: NativeCatalog, mix: HomeMix, open: (String) -> Unit
             TvShelf(api, shelf.label, shelf.cards.distinctBy { it.homeId() }, cardId = { it.homeId() },
                 wide = shelf.kind == "continue", open = open)
         }
-        if (loading || notice != 0 || rows.isEmpty()) item(key = "status") {
+        // A stable key on the initial loading row anchors the list to the bottom
+        // when shelves arrive above it. Keep the viewport at the first shelf.
+        if (loading || notice != 0 || rows.isEmpty()) item {
             Column(
                 Modifier.padding(horizontal = tvInset),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

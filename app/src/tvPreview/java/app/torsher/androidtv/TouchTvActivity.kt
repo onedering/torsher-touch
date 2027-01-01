@@ -65,29 +65,43 @@ class TouchTvActivity : ComponentActivity() {
     private val shelves by lazy { LauncherShelves(this) }
     private var launcherKey: String? = null
     private var syncJob: Job? = null
-    private var optionsOpen by mutableStateOf(false)
+    private var dialogOptions by mutableStateOf<TvOptions?>(null)
+
+    private fun openOptions(api: NativeCatalog) {
+        lifecycleScope.launch {
+            val current = try {
+                shelves.forProfile(api)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline profile verification must never grant history permission.
+                shelves.options().copy(channel = false, resume = false)
+            }
+            if (catalog === api && navigation.menuOpen) dialogOptions = current
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         launcherKey = LauncherShelves.key(intent)
-        if (launcherKey != null) syncLauncher()
+        // Android resumes singleTask activities after delivering this intent.
     }
 
     private fun syncLauncher(save: TvOptions? = null) {
         val api = catalog ?: return
         val opened = showcase ?: return
-        if (!opened.connected || opened.inPanel || playing) return
-        if (save == null && !shelves.options().enabled && launcherKey == null) return
+        if (!opened.connected || opened.inPanel || (playing && launcherKey == null)) return
+        if (save == null && !shelves.options().enabled && !shelves.pendingRemoval && launcherKey == null) return
         syncJob?.cancel()
         syncJob = lifecycleScope.launch {
             try {
                 val key = launcherKey
                 if (key != null && save == null) {
                     val route = shelves.resolve(api, key)
-                    if (api !== catalog || opened !== showcase || playing || key != launcherKey || opened.inPanel) return@launch
+                    if (api !== catalog || opened !== showcase || key != launcherKey || opened.inPanel) return@launch
                     launcherKey = null
                     if (route != null) {
-                        optionsOpen = false
+                        dialogOptions = null
                         useServer()
                         opened.view.evaluateJavascript("location.hash = " + JSONObject.quote(route), null)
                     } else Toast.makeText(this@TouchTvActivity, R.string.tv_missing_card, Toast.LENGTH_SHORT).show()
@@ -114,7 +128,7 @@ class TouchTvActivity : ComponentActivity() {
     private fun withdrawLauncher() {
         syncJob?.cancel()
         launcherKey = null
-        if (shelves.options().enabled) lifecycleScope.launch { shelves.clear() }
+        if (shelves.options().enabled || shelves.pendingRemoval) lifecycleScope.launch { shelves.clear() }
     }
 
     // Ответ прежней проверки, которую отменили «Сменить адрес», игнорируется
@@ -123,7 +137,8 @@ class TouchTvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        launcherKey = LauncherShelves.key(intent)
+        launcherKey = if (savedInstanceState == null) LauncherShelves.key(intent) else null
+        if (shelves.pendingRemoval) lifecycleScope.launch { shelves.clear() }
         ArtworkCache.install(applicationContext)
         shell = ComposeView(this).apply { setContent { TvContent() } }
         // Видео рисуется под витриной: поверхность — нижний слой окна
@@ -140,7 +155,7 @@ class TouchTvActivity : ComponentActivity() {
             onActiveChanged = { active ->
                 playing = active
                 if (active) showLayer(TvLayer.SHOWCASE) else catalog?.invalidateRows()
-                if (active) syncJob?.cancel()
+                if (active && launcherKey == null) syncJob?.cancel()
                 if (!active) {
                     texture.hideOutput()
                     syncLauncher()
@@ -198,9 +213,10 @@ class TouchTvActivity : ComponentActivity() {
                     }
                 }
             }
-            if (optionsOpen) {
-                TvOptionsDialog(shelves.options(), close = { optionsOpen = false }) { next ->
-                    optionsOpen = false
+            val initial = dialogOptions
+            if (initial != null) {
+                TvOptionsDialog(initial, close = { dialogOptions = null }) { next ->
+                    dialogOptions = null
                     showcase?.view?.evaluateJavascript(next.script(), null)
                     syncLauncher(next)
                 }
@@ -224,7 +240,7 @@ class TouchTvActivity : ComponentActivity() {
                             onPrivacy = { showPrivacyNotice() },
                             onLanguage = { showLanguagePicker() },
                             onLighting = { showHyperHdrSettings() },
-                            onOptions = { optionsOpen = true },
+                            onOptions = { openOptions(api) },
                             onUpdate = { startActivity(Intent(this@TouchTvActivity, TouchUpdateActivity::class.java)) },
                         )
                     }
@@ -321,7 +337,7 @@ class TouchTvActivity : ComponentActivity() {
     private fun closeShowcase() {
         val opened = showcase ?: return
         syncJob?.cancel()
-        optionsOpen = false
+        dialogOptions = null
         revision++
         navigation.reset()
         catalog?.clear()

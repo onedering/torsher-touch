@@ -20,7 +20,7 @@ internal data class LauncherCard(
 
 internal data class TvOptions(
     val channel: Boolean = false, val resume: Boolean = false,
-    val intro: Boolean = false, val credits: Boolean = false,
+    val intro: Boolean = false, val credits: Boolean = false, val viewerKey: String = "",
 ) {
     val enabled get() = channel || resume
     fun script() = "window.ttSkipSegments && window.ttSkipSegments($intro,$credits)"
@@ -32,9 +32,9 @@ internal data class ShelfEntry(val data: JSONObject, val resume: Boolean) {
     val picture = listOf("image", "backdrop", "poster").firstNotNullOfOrNull {
         data.valueOfField(it).ifBlank { null }
     }.orEmpty()
-    val episode = data.optInt("episode").coerceAtLeast(0)
-    val season = data.optInt("season").coerceAtLeast(0)
-    fun millis(name: String): Int = (data.optDouble(name, 0.0) * 1000).toInt().coerceAtLeast(0)
+    val episode = if (resume) data.optInt("episode").coerceAtLeast(0) else 0
+    val season = if (resume) data.optInt("season").coerceAtLeast(0) else 0
+    fun millis(name: String): Int = if (resume) (data.optDouble(name, 0.0) * 1000).toInt().coerceAtLeast(0) else 0
 
     fun route(): String {
         val title = Uri.encode(id, ":")
@@ -88,22 +88,45 @@ internal class LauncherShelves(context: Context) {
     private fun scope(api: NativeCatalog, viewer: NativeCatalog.Viewer) =
         fingerprint("${api.base}|${viewer.guest}|${viewer.id}")
 
+    val pendingRemoval get() = prefs.getBoolean("pendingRemoval", false)
+
+    suspend fun forProfile(api: NativeCatalog): TvOptions {
+        val viewer = scope(api, api.viewer(keepGuest = true))
+        val current = options().copy(viewerKey = viewer)
+        if (viewer == prefs.getString("owner", null)) return current
+        return current.copy(channel = false, resume = false)
+    }
+
     suspend fun save(api: NativeCatalog, next: TvOptions): Boolean {
         val before = options()
-        val owner = if (next.enabled) scope(api, api.viewer(keepGuest = true)) else ""
+        val remove = pendingRemoval || before.enabled && (
+            before.resume && !next.resume || before.channel && !next.channel ||
+                next.viewerKey != prefs.getString("owner", null)
+            )
+        // Commit withdrawals before any network request, including a partial opt-out.
         prefs.edit {
-            putString("owner", owner)
-            putBoolean("channel", next.channel)
-            putBoolean("resume", next.resume)
+            putString("owner", if (next.enabled) next.viewerKey else "")
+            putBoolean("channel", next.channel && next.viewerKey.isNotEmpty())
+            putBoolean("resume", next.resume && next.viewerKey.isNotEmpty())
+            putBoolean("pendingRemoval", remove)
             putBoolean("intro", next.intro)
             putBoolean("credits", next.credits)
         }
-        return if (before.enabled || next.enabled) update(api) else true
+        if (remove && !clear()) return false
+        if (!next.enabled) return true
+        if (next.viewerKey.isEmpty()) return false
+        return update(api)
     }
 
-    suspend fun clear(): Boolean = withContext(Dispatchers.IO) {
-        lock.withLock {
-            publisher.publish(null, null).also { if (it) art.prune(emptySet()) }
+    suspend fun clear(): Boolean {
+        prefs.edit { putBoolean("pendingRemoval", true) }
+        return withContext(Dispatchers.IO) {
+            lock.withLock {
+                publisher.publish(null, null).also { ok ->
+                    art.prune(emptySet())
+                    if (ok) prefs.edit { putBoolean("pendingRemoval", false) }
+                }
+            }
         }
     }
 
@@ -129,7 +152,8 @@ internal class LauncherShelves(context: Context) {
     }
 
     suspend fun update(api: NativeCatalog): Boolean {
-        if (!options().enabled) return clear()
+        if (pendingRemoval && !clear()) return false
+        if (!options().enabled) return true
         val home = api.home("all")
         val cards = entries(api, home)
         if (cards.isEmpty()) return clear()

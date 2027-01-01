@@ -68,6 +68,11 @@ def identity(badging, filename):
             "permissions": sorted(permissions)}
 
 
+def inspect_apk(apk, filename):
+    aapt = Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0/aapt"
+    return identity(subprocess.check_output([aapt, "dump", "badging", apk], text=True), filename)
+
+
 def verify_preview(apk, digest):
     if sha256(apk.read_bytes()).hexdigest() != digest:
         raise ValueError("APK SHA-256 mismatch")
@@ -75,8 +80,7 @@ def verify_preview(apk, digest):
     certs = subprocess.check_output([tools / "apksigner", "verify", "--print-certs", apk], text=True)
     if set(re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", certs)) != {CERT}:
         raise ValueError("APK certificate changed")
-    badging = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
-    return {**identity(badging, apk.name), "filename": apk.name, "apkSHA256": digest,
+    return {**inspect_apk(apk, apk.name), "filename": apk.name, "apkSHA256": digest,
             "previewCertificateSHA256": CERT}
 
 
@@ -190,10 +194,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     parser.add_argument("--apk-root", type=Path, default=BUILD)
+    mode.add_argument("--audit-build", action="store_true", help="Check both merged APK manifests before signing.")
     mode.add_argument("--stage", type=Path, help="Prepare signed mobile and TV files in a new directory.")
     mode.add_argument("--review", type=Path, help="Print verified APK details offline.")
     args = parser.parse_args()
-    if args.review:
+    if args.audit_build:
+        for tv in (False, True):
+            path, name, code = built_apk(args.apk_root, tv)
+            if inspect_apk(path, name)["versionCode"] != code:
+                raise ValueError("APK versionCode differs from Gradle metadata")
+    elif args.review:
         print(json.dumps(review(args.review), indent=2))
     elif args.stage:
         print(*stage(args.apk_root, args.stage), sep="\n")

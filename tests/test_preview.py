@@ -140,6 +140,8 @@ class PreviewTest(unittest.TestCase):
         name = "Torsher-Touch-TV-1.12.0-002.apk"
         preview.identity(tv + grant, name)
         with self.assertRaisesRegex(ValueError, "permissions"):
+            preview.identity(tv + grant + grant.replace("WRITE_EPG", "READ_EPG"), name)
+        with self.assertRaisesRegex(ValueError, "permissions"):
             preview.identity(tv, name)
         with self.assertRaisesRegex(ValueError, "permissions"):
             preview.identity(new + grant, name.replace("-TV-", "-"))

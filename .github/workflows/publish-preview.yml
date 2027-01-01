@@ -90,6 +90,7 @@ jobs:
           tv=app/build/outputs/apk/tvPreview/app-tvPreview.apk
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$tv"
+          python3 -B tests/preview.py --audit-build
           if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
             changes=$(git diff --name-only "$BASE" HEAD -- downloads/SHA256SUMS.txt)
           fi

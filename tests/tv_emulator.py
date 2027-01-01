@@ -7,7 +7,7 @@ from threading import Thread
 import time
 from xml.etree import ElementTree
 
-from emulator import REPORTS, adb, capture, shell
+from emulator import REPORTS, adb, capture, dump_window, shell
 
 APP = "local.torsher.touch.tv"
 ACTIVITY = APP + "/app.torsher.androidtv.TouchTvActivity"
@@ -70,7 +70,7 @@ def wait_for_view(*expected, hidden=None, focus=None):
     labels, focused = set(), set()
     while time.monotonic() < deadline:
         path = "/sdcard/touch-tv-window.xml"
-        if "dumped" not in shell("uiautomator", "dump", path).lower():
+        if "dumped" not in dump_window(path).lower():
             continue
         tree = ElementTree.fromstring(shell("cat", path))
         nodes = [node for node in tree.iter("node") if node.get("package") == APP]

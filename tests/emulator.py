@@ -23,6 +23,19 @@ def shell(*args):
     return adb("shell", *args)
 
 
+def dump_window(path):
+    # During WebView startup Android can terminate the UIAutomator process.
+    # Retry only that read. Do not replay actions or accept a stale XML dump.
+    try:
+        return shell("uiautomator", "dump", path)
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 137:
+            raise
+        print("UIAutomator exited 137. Retrying the screen dump once.", flush=True)
+        time.sleep(1)
+        return shell("uiautomator", "dump", path)
+
+
 def restore_rotation(landscape):
     # AVD startup and density changes can both reset the user's rotation lock.
     # Do not override app orientation when the emulator already has the right lock.
@@ -74,7 +87,7 @@ def wait_for_launcher():
     waited = False
     deadline = time.monotonic() + 55
     while time.monotonic() < deadline:
-        if "dumped" not in shell("uiautomator", "dump", "/sdcard/launcher.xml").lower():
+        if "dumped" not in dump_window("/sdcard/launcher.xml").lower():
             time.sleep(1)
             continue
         tree = ElementTree.fromstring(shell("cat", "/sdcard/launcher.xml"))
@@ -92,7 +105,7 @@ def wait_for_launcher():
 def form(*, landscape=False, error=False, first_launch=False):
     tree, field, texts = ElementTree.Element("empty"), None, []
     for _ in range(8):
-        if "dumped" not in shell("uiautomator", "dump", "/sdcard/window.xml").lower():
+        if "dumped" not in dump_window("/sdcard/window.xml").lower():
             continue
         xml = shell("cat", "/sdcard/window.xml")
         tree = ElementTree.fromstring(xml)
@@ -161,9 +174,11 @@ def check(apk):
     capture("validation")
     shell("input", "keyevent", "KEYCODE_HOME")
     launch()
-    exercise(APP, adb, shell, form(), capture)
+    exercise(APP, adb, shell, dump_window, form(), capture)
     if APP in adb("logcat", "-d", "-b", "crash"):
         raise RuntimeError("App crash in emulator log")
+    # Release both WebViews before the separate player and TV scenarios.
+    shell("am", "force-stop", APP)
 
 
 if __name__ == "__main__":

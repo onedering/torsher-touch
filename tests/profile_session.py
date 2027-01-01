@@ -70,7 +70,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def exercise(app, adb, shell, field, capture):
+def exercise(app, adb, shell, dump_window, field, capture):
     def tap(node):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
@@ -80,7 +80,7 @@ def exercise(app, adb, shell, field, capture):
         labels = {}
         while time.monotonic() < deadline:
             path = "/sdcard/window.xml"
-            if "dumped" not in shell("uiautomator", "dump", path).lower():
+            if "dumped" not in dump_window(path).lower():
                 continue
             tree = ElementTree.fromstring(shell("cat", path))
             labels = {node.get(key): node for node in tree.iter("node") if node.get("package") == app

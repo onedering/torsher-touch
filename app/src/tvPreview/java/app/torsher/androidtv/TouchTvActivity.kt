@@ -212,7 +212,7 @@ class TouchTvActivity : ComponentActivity() {
                             back = { navigation.back() })
                     } else state.SaveableStateProvider(content.name) {
                         val tabs: @Composable () -> Unit = {
-                            TvTopTabs(content) { target ->
+                            TvTopTabs(content, profileName = viewer?.name.orEmpty()) { target ->
                                 if (target == content && target.section != null) mix.shuffle(target.section)
                                 else if (target != layer) showLayer(target)
                             }

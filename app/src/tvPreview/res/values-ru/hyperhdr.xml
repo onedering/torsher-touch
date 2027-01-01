@@ -1,5 +1,5 @@
 <resources>
-  <string name="tv_light_counts">За последний сеанс захвачено %1$d кадров, подтверждено %2$d.</string>
+  <string name="tv_light_counts">Кадры за сеанс · Захвачено %1$d · Подтверждено %2$d</string>
   <string name="tv_light_connection">Не удалось подтвердить соединение с HyperHDR. Проверь адрес и приоритет 150.</string>
   <string name="tv_light_no_video">От декодера пока нет новых кадров.</string>
   <string name="tv_light_copying">Копирование кадра ещё не завершилось.</string>

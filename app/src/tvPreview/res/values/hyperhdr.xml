@@ -1,5 +1,5 @@
 <resources>
-  <string name="tv_light_counts">Last session · %1$d frames captured, %2$d acknowledged.</string>
+  <string name="tv_light_counts">Last session · Frames captured %1$d · Acknowledged %2$d</string>
   <string name="tv_light_connection">HyperHDR connection unconfirmed. Check the address and priority 150.</string>
   <string name="tv_light_no_video">No new frames from the decoder yet.</string>
   <string name="tv_light_copying">Frame copy has not finished.</string>

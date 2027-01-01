@@ -43,7 +43,7 @@ class Fixture(BaseHTTPRequestHandler):
             Fixture.web_requests += 1
             content_type, body = "text/html; charset=utf-8", PAGE
         elif self.path.startswith("/api/profiles"):
-            content_type, body = "application/json", b'{"selected":true,"currentId":"test","items":[{"id":"test","language":"en-US"}]}'
+            content_type, body = "application/json", b'{"selected":true,"currentId":"test","items":[{"id":"test","name":"Morgan","language":"en-US"}]}'
         elif self.path.startswith("/api/home?"):
             content_type, body = "application/json", b'{"rows":[{"kind":"continue","title":"home.continue","items":[{"id":"entry","titleId":"resume","title":"My episode","duration":2400,"position":840,"season":1,"episode":2,"mediaFileId":"local-episode"}]}]}'
         elif self.path.startswith("/api/mine/v1/watched"):

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -183,8 +184,12 @@ class TvHomeRowsTest {
     @Test fun remoteNavigatesTheTopTabsWithoutReloadingOnFocus() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
-            TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
+            TvTopTabs(TvLayer.MIX, profileName = "Мира") {
+                if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name
+            }
         }
+        val settings = compose.activity.getString(R.string.nav_settings)
+        compose.onNodeWithContentDescription("$settings · Мира").assertIsDisplayed()
         compose.onNodeWithText("Главная").assertIsFocused()
         for (page in listOf(TvLayer.MOVIES, TvLayer.SERIES, TvLayer.PICKER, TvLayer.MINE, TvLayer.SEARCH, TvLayer.HUB)) {
             press(Key.DirectionRight)

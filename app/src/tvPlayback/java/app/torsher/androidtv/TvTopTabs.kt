@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -12,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +29,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 
 internal enum class TvLayer(val label: Int, val section: String? = null) {
@@ -106,7 +110,7 @@ private val mainTabs = listOf(TvLayer.MIX, TvLayer.MOVIES, TvLayer.SERIES, TvLay
     TvLayer.MINE, TvLayer.SEARCH, TvLayer.HUB)
 
 @Composable
-internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
+internal fun TvTopTabs(active: TvLayer, profileName: String = "", select: (TvLayer) -> Unit) {
     val first = remember { FocusRequester() }
     val current = if (active == TvLayer.LIBRARY) TvLayer.MINE else active
     val tabs = if (current == TvLayer.PLAYER) mainTabs + TvLayer.PLAYER else mainTabs
@@ -119,7 +123,7 @@ internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
         Label("Torsher Touch", 17, Modifier.padding(start = 4.dp, end = 24.dp), bold = true, lines = 1)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup()
             .focusRestorer().focusGroup(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (page in tabs) {
                 var focused by remember(page) { mutableStateOf(false) }
                 val chosen = current == page
@@ -131,7 +135,14 @@ internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
                     .background(if (focused) Palette.accentFill else Color.Transparent)
                     .selectable(selected = chosen, role = Role.Tab) { select(page) }
                     .height(36.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                    if (page == TvLayer.SEARCH || page == TvLayer.HUB) {
+                    if (page == TvLayer.HUB && profileName.isNotBlank()) {
+                        val initial = profileName.trim().let { it.substring(0, Character.offsetByCodePoints(it, 0, 1)) }
+                        Box(Modifier.size(28.dp).border(1.5.dp, color, CircleShape)
+                            .clearAndSetSemantics { contentDescription = "$label · $profileName" },
+                            contentAlignment = Alignment.Center) {
+                            Label(initial.uppercase(), 14, color = color, bold = true, lines = 1)
+                        }
+                    } else if (page == TvLayer.SEARCH || page == TvLayer.HUB) {
                         val icon = if (page == TvLayer.SEARCH) R.drawable.nav_search else R.drawable.nav_settings
                         Image(painterResource(icon), label, Modifier.size(21.dp), colorFilter = ColorFilter.tint(color))
                     } else {

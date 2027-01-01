@@ -16,7 +16,6 @@ private fun List<JSONObject>.tvHomeShelves(resources: Resources) =
     JSONObject().put("rows", JSONArray(this)).homeShelves(resources)
 
 /** Emits a growing list so visible shelves keep their positions while the catalog loads. */
-@StringRes
 internal suspend fun loadTvFeed(
     api: NativeCatalog,
     resources: Resources,

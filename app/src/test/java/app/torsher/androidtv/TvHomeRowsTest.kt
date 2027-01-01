@@ -28,6 +28,7 @@ class TvHomeRowsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Volatile private var selected = true
+    @Volatile private var file = ""
     private var target = ""
     private val visible = mutableStateOf(true)
     private val topics = CopyOnWriteArrayList<String>()
@@ -41,7 +42,7 @@ class TvHomeRowsTest {
                 )
                 "/api/home" -> JSONObject(
                     """{"rows":[{"kind":"continue","title":"home.continue","items":[
-                        {"id":"entry","titleId":"resume","title":"Продолжение"}
+                        {"id":"entry","titleId":"resume","title":"Продолжение","mediaFileId":"$file","season":2,"episode":5}
                     ]}]}"""
                 )
                 "/api/mine/v1/watched", "/api/mine/v1/diary", "/api/mine/v1/recommendation-exclusions",
@@ -64,7 +65,8 @@ class TvHomeRowsTest {
         compose.setContent {
             val holder = rememberSaveableStateHolder()
             if (visible.value) holder.SaveableStateProvider("home") {
-                TvHomeRows(api, mix, open = { target = it }, fallback = { target = "server" }) {
+                TvHomeRows(api, mix, open = { target = it }, fallback = { target = "server" },
+                    resume = { target = "play:$it" }) {
                     TvTopTabs(TvLayer.MIX) { if (it == TvLayer.MIX) mix.shuffle("all") else target = it.name }
                 }
             }
@@ -141,6 +143,15 @@ class TvHomeRowsTest {
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
         assertEquals("options", target)
+    }
+
+    @Test fun centerOnAnAvailableEpisodeOpensItsExactFileWithoutTitlePage() {
+        file = "library-file"
+        show()
+        await("Продолжение")
+        compose.onNodeWithText("Продолжение").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals("play:/play/library/library-file?title=resume&season=2&episode=5", target)
     }
 
     @Test fun playerTabOffersResumeWithoutRequestingDiscoveryGenres() {

@@ -151,7 +151,7 @@ internal fun TvTopTabs(active: TvLayer, select: (TvLayer) -> Unit) {
 internal fun TvHub(onShowcase: () -> Unit, onCollections: () -> Unit, onPick: () -> Unit, onPlayer: () -> Unit,
                    onExit: () -> Unit, onTrailers: () -> Unit, onPrivacy: () -> Unit,
                    onAccounts: (() -> Unit)?, onLanguage: () -> Unit, onLighting: () -> Unit,
-                   onUpdate: () -> Unit, onOptions: () -> Unit) {
+                   onUpdate: () -> Unit, onOptions: () -> Unit, onProfiles: (() -> Unit)? = null) {
     val first = remember { FocusRequester() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         Column(
@@ -175,6 +175,7 @@ internal fun TvHub(onShowcase: () -> Unit, onCollections: () -> Unit, onPick: ()
                 TvOption(R.string.tv_options, onOptions)
                 TvOption(R.string.touch_trailers, onTrailers)
                 TvOption(R.string.tv_privacy, onPrivacy)
+                if (onProfiles != null) TvOption(R.string.nav_switch, onProfiles)
                 TvOption(R.string.tv_exit, onExit)
             }
         }

@@ -34,10 +34,13 @@ PAGE = f"""<!doctype html>
 
 
 class Fixture(BaseHTTPRequestHandler):
+    web_requests = 0
+
     def do_GET(self):
         if self.path == "/api/health":
             content_type, body = "application/json", b'{"status":"ok"}'
         elif self.path == "/?platform=tv":
+            Fixture.web_requests += 1
             content_type, body = "text/html; charset=utf-8", PAGE
         elif self.path.startswith("/api/profiles"):
             content_type, body = "application/json", b'{"selected":true,"currentId":"test","items":[{"id":"test","language":"en-US"}]}'
@@ -167,11 +170,15 @@ def exercise(port):
     wait_for_view("Home", "For you", hidden=PANEL)
     capture("tv-return", landscape=True)
 
+    if Fixture.web_requests:
+        raise AssertionError("Native navigation requested the server storefront")
     # Compatibility mode remains accessible on demand, and can return to native Home.
     shell("input", "keyevent", "KEYCODE_MENU")
     wait_for_view(PANEL, focus="What to watch")
     shell("input", "keyevent", *(["KEYCODE_DPAD_DOWN"] * 3), "KEYCODE_DPAD_CENTER")
     wait_for_view(SHOWCASE, hidden=PANEL)
+    if Fixture.web_requests != 1:
+        raise AssertionError("Compatibility mode must open one server document")
     shell("input", "keyevent", "KEYCODE_MENU")
     wait_for_view(PANEL, focus="What to watch")
     shell("input", "keyevent", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_CENTER")

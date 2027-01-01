@@ -99,9 +99,9 @@ internal fun TvPicker(api: NativeCatalog, open: (String) -> Unit, close: () -> U
         mutableStateOf(emptyList<DiscoveryPick>())
     }
     var cursor by rememberSaveable(api.base) { mutableIntStateOf(-1) }
-    var historyOwner by rememberSaveable(api.base) { mutableStateOf(arrayListOf<String>()) }
+    var historyOwner by rememberSaveable(api.base) { mutableStateOf(emptyList<String>()) }
     val owner = active?.let {
-        arrayListOf(it.id, it.language, it.epoch.toString(), type, genre, decade, rating)
+        listOf(it.id, it.language, it.epoch.toString(), type, genre, decade, rating)
     }
     val current = if (owner == historyOwner) history.getOrNull(cursor) else null
     var round by remember(api, owner) { mutableIntStateOf(0) }
@@ -126,7 +126,7 @@ internal fun TvPicker(api: NativeCatalog, open: (String) -> Unit, close: () -> U
         if (blocked) {
             history = emptyList()
             cursor = -1
-            historyOwner = arrayListOf()
+            historyOwner = emptyList()
             selected = ""
             returning = ""
             restoreWatch = false

@@ -56,7 +56,7 @@ internal fun TvHomeRows(
     api: NativeCatalog, mix: HomeMix, open: (String) -> Unit, fallback: () -> Unit,
     playerOnly: Boolean = false, section: String = "all",
     resume: (String) -> Unit = open, sessionExpired: (() -> Unit)? = null,
-    onLoaded: () -> Unit = {}, header: @Composable () -> Unit = {},
+    onLoaded: (NativeCatalog.Viewer) -> Unit = {}, header: @Composable () -> Unit = {},
 ) {
     val round = if (playerOnly) 0 else mix.round(section)
     val resources = LocalResources.current
@@ -77,11 +77,12 @@ internal fun TvHomeRows(
                 if (playerOnly) {
                     val home = api.home("all", fresh = retry > 0)
                     viewer = home.viewer
+                    onLoaded(home.viewer)
                     rows = home.payload.homeShelves(resources).filter { it.kind == "continue" }
                 } else {
                     notice = loadTvFeed(api, resources, mix, section, retry > 0, onViewer = {
                         viewer = it
-                        onLoaded()
+                        onLoaded(it)
                     }) { rows = it }
                 }
             } catch (e: Exception) {
@@ -89,7 +90,10 @@ internal fun TvHomeRows(
                 rows = emptyList()
                 selected = null
                 notice = R.string.catalog_section_failed
-                if (e is NativeCatalog.Failure && e.sessionChanged) sessionExpired?.invoke()
+                if (e is NativeCatalog.Failure && e.sessionChanged) {
+                    if (viewer == null) sessionExpired?.invoke()
+                    viewer = null
+                }
             } finally {
                 loading = false
             }
@@ -110,7 +114,10 @@ internal fun TvHomeRows(
         }
         val hero = selected ?: rows.firstOrNull()?.cards?.firstOrNull()
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)
-            .onPreviewKeyEvent { restoring = false; false }) {
+            .onPreviewKeyEvent {
+                if (it.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) restoring = false
+                false
+            }) {
             val width = maxWidth - TvGutter * 2
             val heroHeight = (maxHeight * .265f).coerceIn(120.dp, 230.dp)
             if (hero != null) TvHero(api, viewer, hero, heroHeight)

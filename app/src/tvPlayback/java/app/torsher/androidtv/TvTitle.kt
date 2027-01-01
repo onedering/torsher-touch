@@ -109,7 +109,7 @@ internal fun TvTitle(
             }
         }
     } else {
-        TvTitleBody(api, id, loaded, watch, details, trailer) {
+        TvTitleBody(api, id, loaded, watch, details, trailer, back) {
             page = null
             failed = true
         }
@@ -124,12 +124,14 @@ private fun TvTitleBody(
     watch: (String) -> Unit,
     details: () -> Unit,
     trailer: (() -> Unit)?,
+    back: () -> Unit,
     onViewerChanged: () -> Unit,
 ) {
     val title = page.data
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val first = remember(page) { FocusRequester() }
+    var focusOnEntry by remember(page) { mutableStateOf(true) }
     val pathId = remember(id) { Uri.encode(id, ":") }
     val sourcePath = "/title/$pathId/sources"
     val facts = remember(title, configuration) { title.facts(null, resources) }
@@ -170,6 +172,13 @@ private fun TvTitleBody(
                     else sourcePath
                 TvTitleHero(api, title, heroHeight, first, if (page.canWatch) ({ watch(defaultSource) }) else null,
                     details, trailer)
+                // The hero lives in a lazy list. Request focus only after its actions exist.
+                LaunchedEffect(first) {
+                    if (focusOnEntry) {
+                        first.requestFocus()
+                        focusOnEntry = false
+                    }
+                }
             }
             if (selectedSeason != null) {
                 item("seasons") {
@@ -230,9 +239,11 @@ private fun TvTitleBody(
                     }
                 }
             }
+            item("back") {
+                TvAction(stringResource(R.string.catalog_back), Modifier.padding(horizontal = tvInset), action = back)
+            }
         }
     }
-    LaunchedEffect(first) { first.requestFocus() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

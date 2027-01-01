@@ -66,6 +66,7 @@ class TouchTvActivity : ComponentActivity() {
     private var serverEntry: String? = null
     private var manualShowcase = false
     private var openingDocument = false
+    private var pairingRequested = false
     private val trailers by lazy { TrailerLaunch(this) }
     private val shelves by lazy { LauncherShelves(this) }
     private var launcherKey: String? = null
@@ -198,6 +199,7 @@ class TouchTvActivity : ComponentActivity() {
         key(api) {
             val state = rememberSaveableStateHolder()
             val mix = remember { HomeMix(api) }
+            var viewer by remember { mutableStateOf<NativeCatalog.Viewer?>(null) }
             val content = navigation.content
             val title = navigation.title
             if (content != TvLayer.SHOWCASE) {
@@ -219,8 +221,14 @@ class TouchTvActivity : ComponentActivity() {
                             TvHomeRows(api, mix, open = ::openTitle, fallback = ::useServer,
                                 playerOnly = content == TvLayer.PLAYER, section = content.section ?: "all",
                                 resume = ::openRoute,
-                                sessionExpired = { if (catalog === api) pairDevice() },
-                                onLoaded = { if (content == TvLayer.MIX && catalog === api) syncLauncher() },
+                                sessionExpired = { if (catalog === api && !pairingRequested) pairDevice() },
+                                onLoaded = { active ->
+                                    if (catalog === api) {
+                                        viewer = active
+                                        pairingRequested = false
+                                        if (content == TvLayer.MIX) syncLauncher()
+                                    }
+                                },
                                 header = tabs)
                         } else Column(Modifier.fillMaxSize()) {
                             tabs()
@@ -255,7 +263,8 @@ class TouchTvActivity : ComponentActivity() {
                     }) {
                         TvHub(
                             onShowcase = ::useServer,
-                            onCollections = { navigation.reset(); renderLayer(showcase ?: return@TvHub) },
+                            onCollections = { navigation.reset(); showcase?.let(::renderLayer) },
+                            onProfiles = if (viewer?.guest == false) ({ openRoute("/profiles") }) else null,
                             onPick = { showLayer(TvLayer.PICKER) },
                             onPlayer = { showLayer(TvLayer.PLAYER) },
                             onExit = ::finish,
@@ -376,6 +385,7 @@ class TouchTvActivity : ComponentActivity() {
         serverEntry = null
         manualShowcase = false
         openingDocument = false
+        pairingRequested = false
         dialogOptions = null
         revision++
         navigation.reset()
@@ -413,6 +423,8 @@ class TouchTvActivity : ComponentActivity() {
     }
 
     private fun pairDevice() {
+        // A server can render web Home while rejecting the native catalog. Try pairing once.
+        pairingRequested = true
         withdrawLauncher()
         navigation.reset()
         openRoute("/")
@@ -427,7 +439,7 @@ class TouchTvActivity : ComponentActivity() {
         renderLayer(opened)
         // The server still owns pairing, source selection and playback sessions.
         // On first use, go directly to the target instead of visiting web Home first.
-        if (!opened.connected || opened.inPanel || opened.view.url?.substringAfter('#', "") == path) {
+        if (path == "/" || !opened.connected || opened.inPanel || opened.view.url?.substringAfter('#', "") == path) {
             openingDocument = true
             opened.load(path)
         } else {
@@ -574,6 +586,7 @@ class TouchTvActivity : ComponentActivity() {
             catalog?.clear()
             val opened = showcase ?: return
             catalog = catalogFor(base, opened)
+            renderLayer(opened)
         }
 
         override fun onPageStarted() {

@@ -6,6 +6,11 @@
 
   const style = document.createElement('style');
   style.textContent = `
+    /* Full-viewport surfaces are never selectable TV controls. */
+    #app .player:focus, #app .player .player__video:focus, #app .player .osd:focus {
+      outline: none !important;
+      box-shadow: none !important;
+    }
     .osd > .tt-tv-transport {
       position: absolute;
       top: 50%;

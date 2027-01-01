@@ -1,5 +1,6 @@
 package app.torsher.androidtv
 
+import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -154,6 +155,7 @@ class TouchTvActivity : ComponentActivity() {
                             onPrivacy = { showPrivacyNotice() },
                             onLanguage = { showLanguagePicker() },
                             onLighting = { showHyperHdrSettings() },
+                            onUpdate = { startActivity(Intent(this, TouchUpdateActivity::class.java)) },
                         )
                     }
                 }

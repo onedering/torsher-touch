@@ -1,0 +1,9 @@
+<resources>
+  <string name="update_download">Скачать обновление</string>
+  <string name="update_install">Установить</string>
+  <string name="update_progress">Загрузка и проверка… %1$d%%</string>
+  <string name="update_verified">APK проверен. Подтверди установку в Android.</string>
+  <string name="update_failed">Не удалось скачать или проверить APK. Проверь обновления ещё раз.</string>
+  <string name="update_permission">Разреши установку из Touch в настройках Android и вернись сюда.</string>
+  <string name="update_no_installer">Android не открыл установщик. Скачай APK со страницы релизов GitHub.</string>
+</resources>

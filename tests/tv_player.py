@@ -18,6 +18,7 @@ FIXTURE = """
   :root { --u: .75px; --color-accent: #ffd36b; --color-accent-ink: #17120a; }
   * { box-sizing: border-box; }
   body { margin: 0; }
+  :focus, #outside { outline: 2px solid gold; }
   .player, .osd { position: absolute; inset: 0; }
   .osd { opacity: 0; pointer-events: none; }
   .osd--visible { opacity: 1; pointer-events: auto; }
@@ -146,9 +147,17 @@ async function run() {
   const [rewind, toggleButton, forward] = buttons;
   check(osd.querySelectorAll('.tt-tv-transport').length === 1, 'duplicate injection');
   check(group.getAttribute('aria-hidden') === 'true', 'hidden OSD was accessible');
+  for (const surface of [player, video, osd]) {
+    surface.tabIndex = -1;
+    surface.focus();
+    check(document.activeElement === surface, 'fixture surface not focused');
+    check(getComputedStyle(surface).outlineStyle === 'none', 'focused video frame has outline');
+  }
   rewind.click();
   check(media.length === 0, 'hidden OSD accepted a click');
   outside.focus();
+  check(document.activeElement === outside, 'catalog did not regain focus');
+  check(getComputedStyle(outside).outlineStyle !== 'none', 'catalog focus lost');
   const outsideEnter = key(13, { type: 'keyup' });
   check(!outsideEnter.defaultPrevented, 'transport swallowed an unrelated release');
 

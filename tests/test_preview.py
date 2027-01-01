@@ -122,6 +122,16 @@ class PreviewTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             preview.identity(tv, APK)
 
+    def test_direct_update_permission_starts_with_beta9(self):
+        install = "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'\n"
+        new = INFO.replace("101100009", "101100112").replace("1.11.0", "1.12.0-002-beta9")
+        name = "Torsher-Touch-1.12.0-002-beta9.apk"
+        preview.identity(new + install, name)
+        with self.assertRaisesRegex(ValueError, "permissions"):
+            preview.identity(new, name)
+        with self.assertRaisesRegex(ValueError, "permissions"):
+            preview.identity(INFO + install, APK)
+
     def test_rejects_mismatched_metadata_debug_and_new_permissions(self):
         for bad in (INFO.replace("100009", "100008"), INFO.replace("1.11.0", "1.10.0"),
                     INFO.replace("local.torsher", "other.client"), INFO + "application-debuggable\n",

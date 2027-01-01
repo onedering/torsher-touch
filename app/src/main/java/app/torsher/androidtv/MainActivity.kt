@@ -184,7 +184,6 @@ class MainActivity : ComponentActivity() {
         val page = about ?: return
         about = null
         stage?.view?.removeView(page)
-        page.dispose()
         showcase?.view?.visibility = View.VISIBLE
         nav.update(lastRoute)
     }

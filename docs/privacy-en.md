@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Torsher Touch and Touch TV · Updated December 24, 2026
+Torsher Touch and Touch TV · Updated January 1, 2027
 
 Both apps connect to the Torsher server you choose. Neither app includes advertising or analytics software. The apps do not send your viewing history or crash reports to the developer.
 
@@ -18,7 +18,7 @@ Choose a server you trust and use an `https://` address. HTTP sends passwords, f
 
 - **Ratings import.** The original CSV file and Kinopoisk identifiers stay on your device. When you submit entries for matching, the server receives each title, year, type and rating. It may query TMDB to find matches. Closing the window leaves the job on your server. You can cancel matching before confirming the import into your profile.
 - **Trailers.** Without a key, Touch opens the title’s videos page on TMDB. Touch sends your saved key or token only to TMDB, along with the search language, media type and title ID. The external app receives a YouTube or TMDB link without your key or Torsher session data.
-- **GitHub.** When you check for updates, the mobile app requests a list of releases from GitHub and opens the release page if an update is available. Project links open GitHub. You can read this policy offline in the app.
+- **GitHub.** When you check for updates, Touch requests the list of releases from GitHub. If you choose to download an update, Touch saves the APK from GitHub in the app cache and verifies it. Android asks for confirmation before installing it. These requests do not include your server address, profile or watch history.
 
 ## Storage and deletion
 

@@ -1,8 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <application>
     <!-- Let instrumentation open the TV shell without changing the mobile launcher. -->
     <activity android:name=".TouchTvActivity" android:exported="false"
       android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
       android:windowSoftInputMode="adjustResize" />
+    <activity android:name=".TouchUpdateActivity" android:exported="false"
+      android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard" />
+    <provider android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.updates"
+      android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
+    </provider>
   </application>
 </manifest>

@@ -25,12 +25,16 @@ internal data class HyperHdrSettings(
     val host: String,
     val fastCapture: Boolean = false,
     val preferFlat: Boolean = true,
+    val lowPower: Boolean = false,
+    val matchFrames: Boolean = false,
 ) {
     fun save(context: Context) {
         context.getSharedPreferences("hyperhdr", Context.MODE_PRIVATE).edit {
             putString("host", host)
             putBoolean("sdrTexture", fastCapture)
             putBoolean("preferFlat", preferFlat)
+            putBoolean("lowPower", lowPower)
+            putBoolean("matchFrames", matchFrames && !lowPower)
             putBoolean("enabled", enabled && isHyperHdrHost(host))
         }
     }
@@ -39,9 +43,16 @@ internal data class HyperHdrSettings(
         fun load(context: Context): HyperHdrSettings {
             val prefs = context.getSharedPreferences("hyperhdr", Context.MODE_PRIVATE)
             val host = prefs.getString("host", "").orEmpty()
-            return HyperHdrSettings(prefs.getBoolean("enabled", false) && isHyperHdrHost(host), host,
+            val lowPower = prefs.getBoolean("lowPower", false)
+            return HyperHdrSettings(
+                enabled = prefs.getBoolean("enabled", false) && isHyperHdrHost(host),
+                host = host,
                 // Retire the pre-adaptive fast path on upgrade. SDR remains opt-in.
-                prefs.getBoolean("sdrTexture", false), prefs.getBoolean("preferFlat", true))
+                fastCapture = prefs.getBoolean("sdrTexture", false),
+                preferFlat = prefs.getBoolean("preferFlat", true),
+                lowPower = lowPower,
+                matchFrames = !lowPower && prefs.getBoolean("matchFrames", false),
+            )
         }
     }
 }

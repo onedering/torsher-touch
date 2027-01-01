@@ -1,7 +1,7 @@
 package app.torsher.androidtv
 
 /** Limits lighting work based on decoder progress and copy cost. Used by the capture coroutine. */
-internal class LightingCadence {
+internal class LightingCadence(private val lowPower: Boolean = false, private val matchFrames: Boolean = false) {
     private var sampleIntervalMs = NORMAL_INTERVAL_MS
     private var suspendedUntilMs = Long.MIN_VALUE
     private var lastObservationMs: Long? = null
@@ -58,7 +58,13 @@ internal class LightingCadence {
     }
 
     fun intervalMs(nowMs: Long): Long =
-        if (isSuspended(nowMs)) suspendedUntilMs - nowMs else sampleIntervalMs
+        when {
+            isSuspended(nowMs) -> suspendedUntilMs - nowMs
+            lowPower && sampleIntervalMs >= REDUCED_INTERVAL_MS -> SLOW_INTERVAL_MS
+            lowPower -> ECO_INTERVAL_MS
+            matchFrames && sampleIntervalMs == FAST_INTERVAL_MS -> FILM_INTERVAL_MS
+            else -> sampleIntervalMs
+        }
 
     fun isSuspended(nowMs: Long): Boolean = nowMs < suspendedUntilMs
 
@@ -80,6 +86,8 @@ internal class LightingCadence {
     }
 
     private companion object {
+        const val FILM_INTERVAL_MS = 33L
+        const val ECO_INTERVAL_MS = 250L
         const val FAST_INTERVAL_MS = 84L
         const val NORMAL_INTERVAL_MS = 100L
         const val REDUCED_INTERVAL_MS = 200L

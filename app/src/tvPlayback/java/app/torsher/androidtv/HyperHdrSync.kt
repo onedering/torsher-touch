@@ -19,6 +19,8 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
@@ -62,19 +64,24 @@ internal class HyperHdrSync(
         if (!settings.enabled) return
         val fast = texture.isVisible
         val clock = player().frameClock()
+        val events = if (settings.matchFrames) player().frameEvents() else null
         running = scope.launch(Dispatchers.IO) {
             // A fast seek or resume must not let the previous session clear the new one.
-            session.withLock { sync(settings, fast, clock) }
+            session.withLock { sync(settings, fast, clock, events) }
         }
     }
 
-    private suspend fun sync(settings: HyperHdrSettings, fast: Boolean, clock: () -> NativeFrame?) {
+    private suspend fun sync(settings: HyperHdrSettings, fast: Boolean, clock: () -> NativeFrame?,
+                             events: StateFlow<NativeFrame?>?) {
         val transport = LightingTransport(settings.host, settings.preferFlat)
         val replyTimeout = LightingReplyTimeout()
-        val cadence = LightingCadence()
+        val cadence = LightingCadence(settings.lowPower, settings.matchFrames)
         val budget = TextureCaptureBudget()
         val bitmap = createBitmap(HDR_WIDTH, HDR_HEIGHT)
         val pixels = IntArray(HDR_WIDTH * HDR_HEIGHT)
+        // Sequential delivery never overwrites a sample that is still in flight.
+        val sequential = settings.lowPower || settings.matchFrames
+        val reusableRgb = if (sequential) ByteArray(pixels.size * 3) else null
         val copyThread = if (!fast && Build.VERSION.SDK_INT < 34) {
             HandlerThread("HyperHdrPixelCopy").apply { start() }
         } else null
@@ -115,7 +122,8 @@ internal class HyperHdrSync(
                     return null
                 }
                 bitmap.getPixels(pixels, 0, HDR_WIDTH, 0, 0, HDR_WIDTH, HDR_HEIGHT)
-                val rgb = ByteArray(pixels.size * 3).also { packRgb(pixels, it) }
+                val rgb = reusableRgb ?: ByteArray(pixels.size * 3)
+                packRgb(pixels, rgb)
                 return HyperHdrFrame(rgb, captureNs, start)
             }
 
@@ -125,6 +133,8 @@ internal class HyperHdrSync(
                         val stats = HyperHdrStats(fast, flat)
                         streamLatestFrames(
                             interval = { cadence.intervalMs(monotonicMs()).coerceAtMost(500L) },
+                            sequential = sequential,
+                            frameEvents = events,
                             capture = ::capture,
                         ) { frame ->
                             val start = System.nanoTime()
@@ -226,11 +236,17 @@ internal suspend fun copyTextureSample(view: TextureView, target: Bitmap): Boole
 /** A slow acknowledgement only keeps the newest successful sample. */
 internal suspend fun streamLatestFrames(
     interval: () -> Long = { 100L },
+    sequential: Boolean = false,
+    frameEvents: StateFlow<NativeFrame?>? = null,
     capture: suspend () -> HyperHdrFrame?,
     send: suspend (HyperHdrFrame) -> Unit,
 ) {
-    flow {
+    val samples = flow {
+        var previous: NativeFrame? = null
         while (currentCoroutineContext().isActive) {
+            // Wait for a new frame rather than polling at a fixed multiple of the film rate.
+            // With a slow receiver only the latest Media3 timestamp survives.
+            if (frameEvents != null) previous = frameEvents.first { it != null && it !== previous }
             val start = System.nanoTime()
             capture()?.let { emit(it) }
             val elapsedMs = (System.nanoTime() - start) / 1_000_000L
@@ -238,7 +254,11 @@ internal suspend fun streamLatestFrames(
             val period = interval()
             delay((period - elapsedMs).coerceAtLeast(if (elapsedMs >= period) period / 4 else 1L))
         }
-    }.conflate().collect { frame ->
+    }
+    // With no flow buffer, emit suspends until send completes. On slow receivers
+    // this saves PixelCopy work and prevents discarded captures on low-end TVs.
+    val frames = if (sequential) samples else samples.conflate()
+    frames.collect { frame ->
         currentCoroutineContext().ensureActive()
         if (frame.isCurrent()) send(frame)
     }

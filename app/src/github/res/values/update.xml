@@ -1,0 +1,9 @@
+<resources>
+  <string name="update_download">Download update</string>
+  <string name="update_install">Install</string>
+  <string name="update_progress">Downloading and verifying… %1$d%%</string>
+  <string name="update_verified">APK verified. Confirm the installation in Android.</string>
+  <string name="update_failed">Could not download or verify the APK. Check for updates again.</string>
+  <string name="update_permission">Allow installs from Touch in Android settings, then return here.</string>
+  <string name="update_no_installer">Android could not open the installer. Use the APK from GitHub Releases.</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+  <string name="update_download">下载更新</string>
+  <string name="update_install">安装</string>
+  <string name="update_progress">正在下载并验证… %1$d%%</string>
+  <string name="update_verified">APK 验证通过。请在 Android 中确认安装。</string>
+  <string name="update_failed">无法下载或验证 APK。请重新检查更新。</string>
+  <string name="update_permission">请在 Android 设置中允许此应用安装软件，然后返回。</string>
+  <string name="update_no_installer">无法打开安装程序。请从 GitHub 发布页面获取 APK。</string>
+</resources>

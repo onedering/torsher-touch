@@ -2,12 +2,17 @@
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">启用后，Touch TV 会在播放期间将播放器中的缩小视频帧发送到这台 HyperHDR 设备。视频帧在本地网络中以未加密方式传输，仅留在本地网络中。这台电视上的所有已保存账号共用此设置。</string>
   <string name="tv_hyperhdr_enable">播放时发送视频帧</string>
+  <string name="tv_hyperhdr_low_power">低功耗模式</string>
+  <string name="tv_hyperhdr_low_power_notice">每秒最多为灯光采集 4 帧。直接输出视频可保留原始画质。</string>
+  <string name="tv_hyperhdr_match_frames">匹配影片帧率</string>
+  <string name="tv_hyperhdr_match_frames_notice">每秒最多采集 30 帧，负载较高时自动降低采集频率。请重新打开视频。</string>
   <string name="tv_hyperhdr_flat">优先使用 FlatBuffers (TCP 19400)</string>
   <string name="tv_hyperhdr_fast_capture">对全高清及以下 SDR 使用 TextureView</string>
   <string name="tv_hyperhdr_fast_capture_notice">4K 和 HDR 使用 PixelCopy 并直接输出视频。出现丢帧时，灯光会减速或短暂停止。如果 FlatBuffers 不可用，则使用 JSON。重新打开视频时设置生效。</string>
   <string name="tv_hyperhdr_stats">上次测量 (%1$s) · 采集 %2$d 毫秒 · 发送 %3$d 毫秒 · %4$.1f 帧/秒</string>
   <string name="tv_hyperhdr_on">开</string>
   <string name="tv_hyperhdr_off">关</string>
+  <string name="tv_hyperhdr_unavailable">不可用</string>
   <string name="tv_hyperhdr_host">私有 IPv4 地址（TCP 端口 19444）</string>
   <string name="tv_hyperhdr_test">测试</string>
   <string name="tv_hyperhdr_save">保存</string>

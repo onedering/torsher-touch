@@ -103,12 +103,12 @@ class TvHomeRowsTest {
         }
     }
 
-    @Test fun touchPanelOpensPickerCollectionsAndLightingWithRemote() {
+    @Test fun touchPanelOpensPickerCollectionsLightingAndUpdateWithRemote() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         compose.setContent {
             TvHub(onShowcase = { target = "server" }, onCollections = { target = "mix" },
                 onPick = { target = "pick" }, onPlayer = { target = "player" }, onExit = {}, onTrailers = {}, onPrivacy = {},
-                onAccounts = {}, onLanguage = {}, onLighting = { target = "light" })
+                onAccounts = {}, onLanguage = {}, onLighting = { target = "light" }, onUpdate = { target = "update" })
         }
         compose.onNodeWithText("Что посмотреть").assertIsFocused()
         press(Key.DirectionCenter)
@@ -126,6 +126,10 @@ class TvHomeRowsTest {
         compose.onNodeWithText("HyperHDR").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("light", target)
+        press(Key.DirectionDown)
+        compose.onNodeWithText(compose.activity.getString(R.string.touch_update_title)).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals("update", target)
     }
 
     @Test fun playerTabOffersResumeWithoutRequestingDiscoveryGenres() {

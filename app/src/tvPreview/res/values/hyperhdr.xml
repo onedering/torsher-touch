@@ -2,12 +2,17 @@
   <string name="tv_hyperhdr">HyperHDR</string>
   <string name="tv_hyperhdr_notice">When enabled, Touch TV sends small video frames from its player to this HyperHDR device during playback. Frames travel unencrypted over your local network and stay on that network. All saved accounts on this TV share this setting.</string>
   <string name="tv_hyperhdr_enable">Send frames during playback</string>
+  <string name="tv_hyperhdr_low_power">Low-power mode</string>
+  <string name="tv_hyperhdr_low_power_notice">Captures up to 4 frames per second for lighting. Direct video output preserves the original video quality.</string>
+  <string name="tv_hyperhdr_match_frames">Match film frame rate</string>
+  <string name="tv_hyperhdr_match_frames_notice">Up to 30 samples/s, automatically slows down under load. Reopen the video.</string>
   <string name="tv_hyperhdr_flat">Prefer FlatBuffers (TCP 19400)</string>
   <string name="tv_hyperhdr_fast_capture">TextureView for SDR up to Full HD</string>
   <string name="tv_hyperhdr_fast_capture_notice">4K and HDR use PixelCopy with direct video output. Dropped frames slow or briefly pause lighting. JSON is used if FlatBuffers is unavailable. Changes apply when you reopen the video.</string>
   <string name="tv_hyperhdr_stats">Last measurement (%1$s) · Capture %2$d ms · Send %3$d ms · %4$.1f fps</string>
   <string name="tv_hyperhdr_on">On</string>
   <string name="tv_hyperhdr_off">Off</string>
+  <string name="tv_hyperhdr_unavailable">Unavailable</string>
   <string name="tv_hyperhdr_host">Private IPv4 address (TCP port 19444)</string>
   <string name="tv_hyperhdr_test">Test</string>
   <string name="tv_hyperhdr_save">Save</string>

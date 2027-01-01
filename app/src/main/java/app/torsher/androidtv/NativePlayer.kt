@@ -31,6 +31,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -57,6 +59,12 @@ internal class NativePlayer(
 
     // A snapshot of this load's atomic clock. Reading it never calls the player from an IO thread.
     internal fun frameClock(): () -> NativeFrame? = media.frame::get
+
+    // A latest-only signal is allocated only for TVs that enable frame matching.
+    internal fun frameEvents(): StateFlow<NativeFrame?> {
+        val current = media
+        return current.events ?: MutableStateFlow(current.frame.get()).also { current.events = it }
+    }
 
     // Sample on demand on Media3's application thread, never once per frame.
     internal fun videoProgress(): VideoProgress? {
@@ -156,7 +164,9 @@ internal class NativePlayer(
         texture = output
         if (output != null) exo.setVideoTextureView(output) else exo.setVideoSurfaceView(surface)
         exo.setVideoFrameMetadataListener { timestampUs, releaseNs, _, _ ->
-            current.frame.set(NativeFrame(timestampUs / 1000, clock?.offsetSeconds(), releaseNs))
+            val frame = NativeFrame(timestampUs / 1000, clock?.offsetSeconds(), releaseNs)
+            current.frame.set(frame)
+            current.events?.value = frame
         }
         metrics?.let(exo::addListener)
         exo.addListener(listener)
@@ -465,6 +475,7 @@ internal class NativePlayer(
 @OptIn(UnstableApi::class)
 private class MediaLoad(val clock: NativeHlsClock?) {
     val frame = AtomicReference<NativeFrame?>()
+    @Volatile var events: MutableStateFlow<NativeFrame?>? = null
 }
 
 internal data class NativeFrame(val positionMs: Long, val tsOffset: Double?, val releaseNs: Long = 0)

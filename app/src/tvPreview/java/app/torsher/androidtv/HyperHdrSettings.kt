@@ -93,6 +93,8 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
     val host = input.text.toString()
     val valid = remember(host) { isHyperHdrHost(host) }
     var enabled by remember { mutableStateOf(initial.enabled) }
+    var lowPower by remember { mutableStateOf(initial.lowPower) }
+    var matchFrames by remember { mutableStateOf(initial.matchFrames) }
     var fastCapture by remember { mutableStateOf(initial.fastCapture) }
     var preferFlat by remember { mutableStateOf(initial.preferFlat) }
     var status by remember(host) { mutableStateOf<Int?>(null) }
@@ -124,8 +126,22 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
             HyperHdrToggle(stringResource(R.string.tv_hyperhdr_enable), enabled, Modifier.focusRequester(first)) {
                 enabled = it
             }
+            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_low_power), lowPower) {
+                lowPower = it
+                if (it) matchFrames = false
+            }
+            Label(stringResource(R.string.tv_hyperhdr_low_power_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
+            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_match_frames), matchFrames) {
+                matchFrames = it
+                if (it) lowPower = false
+            }
+            Label(stringResource(R.string.tv_hyperhdr_match_frames_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
             HyperHdrToggle(stringResource(R.string.tv_hyperhdr_flat), preferFlat) { preferFlat = it }
-            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_fast_capture), fastCapture) { fastCapture = it }
+            HyperHdrToggle(
+                stringResource(R.string.tv_hyperhdr_fast_capture),
+                fastCapture,
+                available = !lowPower && !matchFrames,
+            ) { fastCapture = it }
             Label(stringResource(R.string.tv_hyperhdr_fast_capture_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
             if (stats != null) {
                 Label(
@@ -190,7 +206,14 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
                 }
                 TvAction(stringResource(R.string.tv_hyperhdr_save), Modifier.weight(1f)) {
                     if (enabled && !valid) status = R.string.tv_hyperhdr_invalid
-                    else save(HyperHdrSettings(enabled, if (valid) host else "", fastCapture, preferFlat))
+                    else save(initial.copy(
+                        enabled = enabled,
+                        host = if (valid) host else "",
+                        fastCapture = fastCapture,
+                        preferFlat = preferFlat,
+                        lowPower = lowPower,
+                        matchFrames = matchFrames,
+                    ))
                 }
                 TvAction(stringResource(R.string.tv_hyperhdr_cancel), Modifier.weight(1f), cancel)
             }
@@ -199,20 +222,35 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
 }
 
 @Composable
-private fun HyperHdrToggle(label: String, enabled: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+private fun HyperHdrToggle(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    available: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(28.dp)
-    val color = if (focused) Palette.accentInk else Palette.text
+    val color = when {
+        focused -> Palette.accentInk
+        available -> Palette.text
+        else -> Palette.muted
+    }
+    val status = when {
+        !available -> R.string.tv_hyperhdr_unavailable
+        checked -> R.string.tv_hyperhdr_on
+        else -> R.string.tv_hyperhdr_off
+    }
     Row(
         modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.clip(shape)
             .background(if (focused) Palette.accentFill else Palette.surface)
             .border(if (focused) 3.dp else 1.dp, if (focused) Palette.focus else Palette.muted, shape)
-            .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = available, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Label(label, 18, Modifier.weight(1f), color = color, bold = true, lines = Int.MAX_VALUE)
-        Label(stringResource(if (enabled) R.string.tv_hyperhdr_on else R.string.tv_hyperhdr_off), 16, color = color)
+        Label(stringResource(status), 16, color = color)
     }
 }

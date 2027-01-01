@@ -4,9 +4,7 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import androidx.core.net.toUri
-import androidx.lifecycle.findViewTreeLifecycleOwner
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -16,14 +14,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 private const val PROJECT = "https://github.com/onedering/torsher-touch"
 private const val VERSION_COMPONENT = "(0|[1-9][0-9]{0,5})"
@@ -77,26 +68,7 @@ internal fun newestRelease(releases: JSONArray, allowPreviews: Boolean): TouchRe
         touchRelease(item.optString("tag_name"))?.takeIf { allowPreviews || it.prerelease == null }
     }.maxOrNull()
 
-private fun latestTouchRelease(allowPreviews: Boolean): TouchRelease? {
-    val url = URL("https://api.github.com/repos/onedering/torsher-touch/releases?per_page=100")
-    val connection = url.openConnection() as HttpsURLConnection
-    return try {
-        connection.instanceFollowRedirects = false
-        connection.useCaches = false
-        connection.connectTimeout = 7000
-        connection.readTimeout = 9000
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "Torsher-Touch")
-        if (connection.responseCode != 200) return null
-        val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-        newestRelease(releases, allowPreviews)
-    } finally {
-        connection.disconnect()
-    }
-}
-
 class AboutPage @JvmOverloads constructor(activity: android.content.Context, close: () -> Unit = {}) : ScrollView(activity) {
-    private var request: Job? = null
     private val amber = Palette.accent.toArgb()
     private val muted = Palette.muted.toArgb()
     private val onest = ResourcesCompat.getFont(context, R.font.onest)
@@ -156,32 +128,12 @@ class AboutPage @JvmOverloads constructor(activity: android.content.Context, clo
         })
         val version = BuildConfig.VERSION_NAME
         val current = installedTouchRelease(version, BuildConfig.VERSION_CODE)
-        val allowPreviews = current?.prerelease != null
         page.addView(label(current?.label ?: version, 16f, muted))
-        val hint = context.getString(if (allowPreviews) R.string.about_preview_hint else R.string.about_stable_hint)
-        val status = label(hint, 14f, muted).apply {
-            setPadding(0, dp(18), 0, dp(6))
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        context.touchUpdateIntent()?.let { update ->
+            page.addView(button(context.getString(R.string.touch_update_title), true) {
+                context.startActivity(update)
+            })
         }
-        page.addView(status)
-        val check = button(context.getString(R.string.about_check_update), true) {
-            if (request?.isActive == true) return@button
-            status.setText(R.string.about_checking)
-            request = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
-                val latest = withContext(Dispatchers.IO) {
-                    runCatching { latestTouchRelease(allowPreviews) }.getOrNull()
-                }
-                when {
-                    latest == null || current == null -> status.setText(R.string.about_check_failed)
-                    latest <= current -> status.setText(R.string.about_up_to_date)
-                    else -> {
-                        status.text = context.getString(R.string.about_update_available, latest.label)
-                        open("$PROJECT/releases/tag/${latest.tag}")
-                    }
-                }
-            }
-        }
-        page.addView(check)
         page.addView(button(context.getString(R.string.about_all_releases)) { open("$PROJECT/releases") })
         page.addView(label(context.getString(R.string.about_heading), 19f).apply {
             typeface = Typeface.create(onest, Typeface.BOLD)
@@ -194,10 +146,5 @@ class AboutPage @JvmOverloads constructor(activity: android.content.Context, clo
         page.addView(button(context.getString(R.string.about_port_author)) { open("https://github.com/onedering") })
         page.addView(button(context.getString(R.string.about_source)) { open(PROJECT) })
         page.addView(button(context.getString(R.string.about_original)) { open("https://github.com/torsher-app/torsher") })
-    }
-
-    fun dispose() {
-        request?.cancel()
-        request = null
     }
 }

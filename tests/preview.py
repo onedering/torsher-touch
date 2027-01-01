@@ -55,7 +55,10 @@ def identity(badging, filename):
     permissions = set(re.findall(r"^uses-permission[^:\n]*: name='([^']+)'", badging, re.M))
     allowed = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
                "android.permission.WAKE_LOCK", f"{package}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
-    if "android.permission.INTERNET" not in permissions or permissions - allowed:
+    required = {"android.permission.INTERNET"}
+    if code >= 101100112:
+        required.add("android.permission.REQUEST_INSTALL_PACKAGES")
+    if not required <= permissions or permissions - (allowed | required):
         raise ValueError(f"Review merged APK permissions: {sorted(permissions)}")
     sdk = dict(re.findall(r"^(sdkVersion|targetSdkVersion):'(\d+)'", badging, re.M))
     return {"package": package, "versionName": version, "versionCode": code,

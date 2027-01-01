@@ -26,7 +26,8 @@ internal class LightingTexture(private val surface: VideoSurface) {
     }
 
     fun select(settings: HyperHdrSettings): TextureView? {
-        val useTexture = settings.enabled && settings.fastCapture && view.isHardwareAccelerated
+        val useTexture = settings.enabled && !settings.lowPower && !settings.matchFrames &&
+            settings.fastCapture && view.isHardwareAccelerated
         surface.visibility = if (useTexture) View.INVISIBLE else View.VISIBLE
         view.isVisible = useTexture
         if (useTexture) matchSize(surface.width, surface.height)

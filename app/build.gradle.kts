@@ -6,8 +6,8 @@ plugins {
 }
 
 // Reset the Touch revision on a new server base. Android's installation counter never resets.
-val productVersion = "1.12.0-002-beta8"
-val installationCode = 101100111
+val productVersion = "1.12.0-002-beta9"
+val installationCode = 101100112
 
 // Production keys stay outside the checkout. Without credentials release artifacts stay unsigned.
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -77,6 +77,12 @@ android {
     }
     for (variant in listOf("debug", "tvPreview")) {
         sourceSets.getByName(variant).kotlin.directories.add("src/tvPlayback/java")
+    }
+
+    // Direct APK updates are exclusive to the GitHub clients and the isolated test app.
+    for (variant in listOf("debug", "preview", "tvPreview")) {
+        sourceSets.getByName(variant).kotlin.directories.add("src/github/java")
+        sourceSets.getByName(variant).res.directories.add("src/github/res")
     }
 
     compileOptions {

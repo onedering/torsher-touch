@@ -53,11 +53,12 @@ def capture(name, *, landscape=False):
     while True:
         png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
         width, height = struct.unpack(">II", png[16:24])
-        if name == "failure" or (width > height) == landscape or time.monotonic() >= deadline:
+        if name in ("failure", "tv-failure") or (width > height) == landscape or time.monotonic() >= deadline:
             break
         if not restored and restore_rotation(landscape):
             restored = True
-            form(landscape=landscape, error=name == "validation")
+            if not name.startswith("tv-"):
+                form(landscape=landscape, error=name == "validation")
             deadline = time.monotonic() + 6
         time.sleep(0.3)
     (REPORTS / f"{name}.png").write_bytes(png)

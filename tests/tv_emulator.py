@@ -7,7 +7,7 @@ from threading import Thread
 import time
 from xml.etree import ElementTree
 
-from emulator import REPORTS, adb, capture, dump_window, shell
+from emulator import REPORTS, adb, capture, dump_window, restore_rotation, shell
 
 APP = "local.torsher.touch.tv"
 ACTIVITY = APP + "/app.torsher.androidtv.TouchTvActivity"
@@ -68,6 +68,7 @@ def focused_labels(nodes):
 def wait_for_view(*expected, hidden=None, focus=None):
     deadline = time.monotonic() + 25
     labels, focused = set(), set()
+    rotation = None
     while time.monotonic() < deadline:
         path = "/sdcard/touch-tv-window.xml"
         if "dumped" not in dump_window(path).lower():
@@ -76,11 +77,16 @@ def wait_for_view(*expected, hidden=None, focus=None):
         nodes = [node for node in tree.iter("node") if node.get("package") == APP]
         labels = {node.get(key) for node in nodes for key in ("text", "content-desc")} - {None, ""}
         focused = focused_labels(nodes)
-        if (tree.get("rotation") in ("1", "3") and labels.issuperset(expected)
-                and hidden not in labels and (focus is None or focused == {focus})):
+        rotation = tree.get("rotation")
+        if rotation not in ("1", "3"):
+            # A density change can reset the AVD rotation lock after starting the TV app.
+            # Only repair the initial setup. Subsequent screens must stay landscape.
+            if expected == ("Connect",) and "Connect" in labels:
+                restore_rotation(True)
+        elif labels.issuperset(expected) and hidden not in labels and (focus is None or focused == {focus}):
             return nodes
         time.sleep(0.25)
-    raise RuntimeError(f"Expected {expected}, hidden={hidden}, focus={focus}; saw {labels}, focus={focused}")
+    raise RuntimeError(f"Expected {expected}, hidden={hidden}, focus={focus}; saw {labels}, focus={focused}, rotation={rotation}")
 
 
 def exercise(port):

@@ -10,8 +10,9 @@ from xml.etree import ElementTree
 
 from profile_session import exercise
 
-APP = "local.torsher.touch"
-ACTIVITY = APP + "/app.torsher.androidtv.MainActivity"
+QUEST = __name__ == "__main__" and "--quest" in sys.argv[2:]
+APP = "local.torsher.touch.vr" if QUEST else "local.torsher.touch"
+ACTIVITY = APP + "/app.torsher.androidtv." + ("QuestPanelActivity" if QUEST else "MainActivity")
 REPORTS = Path("app/build/reports/emulator")
 
 
@@ -144,6 +145,23 @@ def check(apk):
     wait_for_launcher()
     launch()
     form(first_launch=True)
+    if QUEST:
+        # Test Horizon's flat panel and the private updater with a synthetic
+        # account. The Android emulator does not implement OpenXR.
+        capture("panel")
+        try:
+            shell("wm", "size", "1050x1680")
+            shell("wm", "user-rotation", "lock", "1")
+            form(landscape=True)
+            capture("panel-wide", landscape=True)
+        finally:
+            shell("wm", "size", "reset")
+            shell("wm", "user-rotation", "lock", "0")
+        exercise(APP, adb, shell, dump_window, form(), capture, quest=True)
+        if APP in adb("logcat", "-d", "-b", "crash"):
+            raise RuntimeError("Quest panel crash in emulator log")
+        shell("am", "force-stop", APP)
+        return
     capture("phone")
     # Check rotation before opening the IME so it cannot cover the form.
     shell("wm", "user-rotation", "lock", "1")

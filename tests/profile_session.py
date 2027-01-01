@@ -70,7 +70,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def exercise(app, adb, shell, dump_window, field, capture):
+def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
     def tap(node):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
@@ -109,12 +109,20 @@ def exercise(app, adb, shell, dump_window, field, capture):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             tap(field)
-            shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len("bad address")))
+            if not quest:
+                shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len("bad address")))
             shell("input", "text", f"127.0.0.1:{server.server_port}")
             shell("input", "keyevent", "KEYCODE_ENTER")
             wait("Movies")
             tap(wait("Profile"))
             wait("Amber")
+            if quest:
+                tap(wait("About", scroll=True))
+                wait("Torsher Virtual Touch")
+                tap(wait("Update app"))
+                wait("Check for updates")
+                capture("quest-update")
+                return
             change("Blue")
             wait("Theme")
             shell("input", "keyevent", "KEYCODE_BACK")

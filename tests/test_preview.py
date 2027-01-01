@@ -61,6 +61,7 @@ def write_candidate(directory, release, variant=preview.PHONE):
     if variant == preview.TV and code >= 101100113:
         badging += "uses-permission: name='com.android.providers.tv.permission.WRITE_EPG_DATA'\n"
     if variant == preview.VR:
+        badging = badging.replace("sdkVersion:", "minSdkVersion:")
         badging += quest_package.PANEL + "\n"
         for permission in quest_package.VR_PERMISSIONS:
             badging += f"uses-permission: name='{permission}'\n"
@@ -346,6 +347,15 @@ class PreviewTest(unittest.TestCase):
                 archive.writestr("assets/extra", "unexpected extra data")
             with self.assertRaisesRegex(ValueError, "assets/extra"):
                 preview.check_payload(built, signed, unsigned_vr=True)
+
+    @patch.object(preview.subprocess, "check_output")
+    def test_build_tools_37_signer_formats(self, command):
+        for prefix in ("V3.0 Signer:", "V1 Signer:", "Signer #1"):
+            command.return_value = SIGNER.replace("Signer #1", prefix)
+            preview.verify_certificate(Path(APK))
+            command.return_value += SIGNER.replace("Signer #1", "V3.0 Signer:")
+            with self.assertRaisesRegex(ValueError, "certificate changed"):
+                preview.verify_certificate(Path(APK))
 
     @patch.object(Path, "read_bytes", return_value=b"fixture")
     @patch.object(preview.subprocess, "check_output")

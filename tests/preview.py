@@ -90,9 +90,13 @@ def identity(badging, filename):
         required.add("com.android.providers.tv.permission.WRITE_EPG_DATA")
     if not required <= permissions or permissions - (allowed | required):
         raise ValueError(f"Review merged APK permissions: {sorted(permissions)}")
-    sdk = dict(re.findall(r"^(sdkVersion|targetSdkVersion):'(\d+)'", badging, re.M))
+    # aapt2 uses minSdkVersion, whereas aapt calls the same field sdkVersion.
+    sdk = dict(re.findall(r"^(sdkVersion|minSdkVersion|targetSdkVersion):'(\d+)'", badging, re.M))
+    minimum = sdk.get("minSdkVersion") or sdk.get("sdkVersion")
+    if not minimum or "targetSdkVersion" not in sdk:
+        raise ValueError("Missing APK SDK level")
     return {"package": package, "versionName": version, "versionCode": code,
-            "minSdk": int(sdk["sdkVersion"]), "targetSdk": int(sdk["targetSdkVersion"]),
+            "minSdk": int(minimum), "targetSdk": int(sdk["targetSdkVersion"]),
             "permissions": sorted(permissions)}
 
 
@@ -108,7 +112,9 @@ def inspect_apk(apk, filename):
 
 def verify_certificate(apk, *options):
     certs = subprocess.check_output([android_tool("apksigner"), "verify", "--print-certs", *options, apk], text=True)
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$", certs, re.M)
+    # Build Tools 37 prefixes the digest with e.g. "V3.0 Signer:" or "V1 Signer:".
+    # Older tools use "Signer #1". Count all reported digests to reject extra signers.
+    signers = re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})$", certs, re.M)
     if signers != [CERT]:
         raise ValueError("APK certificate changed")
 

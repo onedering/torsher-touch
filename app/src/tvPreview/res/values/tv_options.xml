@@ -1,0 +1,11 @@
+<resources>
+  <string name="tv_options">TV home &amp; playback</string>
+  <string name="tv_privacy_home">Everyone using this TV can see these titles and covers. Saved for the current profile. Availability depends on your launcher.</string>
+  <string name="tv_watch_next">Continue watching on TV</string>
+  <string name="tv_own_channel">Touch TV recommendations</string>
+  <string name="tv_skip_notice">Automatic skipping works only when the server provides a skip button.</string>
+  <string name="tv_auto_intro">Auto-skip intros</string>
+  <string name="tv_auto_credits">Auto-skip credits</string>
+  <string name="tv_missing_card">This title is no longer available for the current profile.</string>
+  <string name="tv_unavailable">Could not update the TV home screen. Check the launcher and server connection.</string>
+</resources>

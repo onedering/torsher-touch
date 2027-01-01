@@ -58,6 +58,8 @@ def identity(badging, filename):
     required = {"android.permission.INTERNET"}
     if code >= 101100112:
         required.add("android.permission.REQUEST_INSTALL_PACKAGES")
+    if tv and code >= 101100113:
+        required.add("com.android.providers.tv.permission.WRITE_EPG_DATA")
     if not required <= permissions or permissions - (allowed | required):
         raise ValueError(f"Review merged APK permissions: {sorted(permissions)}")
     sdk = dict(re.findall(r"^(sdkVersion|targetSdkVersion):'(\d+)'", badging, re.M))

@@ -79,7 +79,7 @@ class Showcase(
     private fun asset(name: String) = view.context.assets.open(name).bufferedReader().use { it.readText() }
     private val filePlayback = listOf("file-order.js", "file-next.js")
     private val touchScript = if (tv) {
-        val script = (listOf("recovery.js", "tv-rail.js", "tv-player.js") + filePlayback).joinToString("\n;", transform = ::asset)
+        val script = (listOf("recovery.js", "tv-rail.js", "tv-player.js", "tv-skip.js") + filePlayback).joinToString("\n;", transform = ::asset)
         "((ttText) => {\n$script\n})(${webLabels(view.context)});"
     } else (listOf("touch.js", "discover.js", "navigation.js", "shelf.js", "covers.js", "stats.js", "recovery.js", "player.js", "sheet.js") + filePlayback)
         .joinToString("\n") { asset(it) }
@@ -316,7 +316,7 @@ class Showcase(
                 return
             }
             if (tv) {
-                view.evaluateJavascript(touchScript, null)
+                view.evaluateJavascript(touchScript) { events.onTouchReady(this@Showcase) }
                 return
             }
             view.evaluateJavascript(touchScript + "\n;" + themeScript + "\n!!(window.touchNavigate && window.touchPick)") { ready ->

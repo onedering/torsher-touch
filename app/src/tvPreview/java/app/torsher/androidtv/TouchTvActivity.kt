@@ -33,6 +33,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import android.widget.Toast
 import org.json.JSONObject
 
 private const val HOME_RENDERED =
@@ -58,6 +62,60 @@ class TouchTvActivity : ComponentActivity() {
     private val layer get() = navigation.current
     private var playing = false
     private var revision = 0L
+    private val shelves by lazy { LauncherShelves(this) }
+    private var launcherKey: String? = null
+    private var syncJob: Job? = null
+    private var optionsOpen by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        launcherKey = LauncherShelves.key(intent)
+        if (launcherKey != null) syncLauncher()
+    }
+
+    private fun syncLauncher(save: TvOptions? = null) {
+        val api = catalog ?: return
+        val opened = showcase ?: return
+        if (!opened.connected || opened.inPanel || playing) return
+        if (save == null && !shelves.options().enabled && launcherKey == null) return
+        syncJob?.cancel()
+        syncJob = lifecycleScope.launch {
+            try {
+                val key = launcherKey
+                if (key != null && save == null) {
+                    val route = shelves.resolve(api, key)
+                    if (api !== catalog || opened !== showcase || playing || key != launcherKey || opened.inPanel) return@launch
+                    launcherKey = null
+                    if (route != null) {
+                        optionsOpen = false
+                        useServer()
+                        opened.view.evaluateJavascript("location.hash = " + JSONObject.quote(route), null)
+                    } else Toast.makeText(this@TouchTvActivity, R.string.tv_missing_card, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (save != null) {
+                    val ok = shelves.save(api, save)
+                    if (!ok) Toast.makeText(this@TouchTvActivity, R.string.tv_unavailable, Toast.LENGTH_LONG).show()
+                } else {
+                    delay(1200)
+                    shelves.update(api)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is NativeCatalog.Failure && e.status in listOf(401, 403, 409)) shelves.clear()
+                if (save != null || launcherKey != null)
+                    Toast.makeText(this@TouchTvActivity, R.string.tv_unavailable, Toast.LENGTH_LONG).show()
+                launcherKey = null
+            }
+        }
+    }
+
+    private fun withdrawLauncher() {
+        syncJob?.cancel()
+        launcherKey = null
+        if (shelves.options().enabled) lifecycleScope.launch { shelves.clear() }
+    }
 
     // Ответ прежней проверки, которую отменили «Сменить адрес», игнорируется
     private var attempt = 0
@@ -65,6 +123,7 @@ class TouchTvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        launcherKey = LauncherShelves.key(intent)
         ArtworkCache.install(applicationContext)
         shell = ComposeView(this).apply { setContent { TvContent() } }
         // Видео рисуется под витриной: поверхность — нижний слой окна
@@ -81,7 +140,11 @@ class TouchTvActivity : ComponentActivity() {
             onActiveChanged = { active ->
                 playing = active
                 if (active) showLayer(TvLayer.SHOWCASE) else catalog?.invalidateRows()
-                if (!active) texture.hideOutput()
+                if (active) syncJob?.cancel()
+                if (!active) {
+                    texture.hideOutput()
+                    syncLauncher()
+                }
                 // Поля вокруг кадра — чёрные, как фон плеера витрины
                 root.setBackgroundColor(if (active) Color.BLACK else Color.TRANSPARENT)
                 showcase?.setTransparent(active)
@@ -135,7 +198,13 @@ class TouchTvActivity : ComponentActivity() {
                     }
                 }
             }
-            if (navigation.menuOpen) {
+            if (optionsOpen) {
+                TvOptionsDialog(shelves.options(), close = { optionsOpen = false }) { next ->
+                    optionsOpen = false
+                    showcase?.view?.evaluateJavascript(next.script(), null)
+                    syncLauncher(next)
+                }
+            } else if (navigation.menuOpen) {
                 // A separate window keeps D-pad input in the sheet while the storefront stays visible.
                 Dialog(onDismissRequest = ::dismissMenu, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                     Column(Modifier.fillMaxSize().onPreviewKeyEvent {
@@ -155,6 +224,7 @@ class TouchTvActivity : ComponentActivity() {
                             onPrivacy = { showPrivacyNotice() },
                             onLanguage = { showLanguagePicker() },
                             onLighting = { showHyperHdrSettings() },
+                            onOptions = { optionsOpen = true },
                             onUpdate = { startActivity(Intent(this, TouchUpdateActivity::class.java)) },
                         )
                     }
@@ -178,6 +248,7 @@ class TouchTvActivity : ComponentActivity() {
         lighting.foreground(true)
         showcase?.resume()
         player.resumeToForeground()
+        if (launcherKey != null) syncLauncher()
     }
 
     override fun onDestroy() {
@@ -194,6 +265,7 @@ class TouchTvActivity : ComponentActivity() {
     private fun switchAccount() {
         val saved = store.load() ?: return
         selectAccount(saved, startup = false) {
+            withdrawLauncher()
             closeShowcase()
             connect(saved)
         }
@@ -214,6 +286,7 @@ class TouchTvActivity : ComponentActivity() {
             if (current != attempt) return@launch
 
             if (result == CheckResult.Ok) {
+                if (store.load() != base) withdrawLauncher()
                 store.save(base)
                 openShowcase(base)
             } else {
@@ -247,6 +320,8 @@ class TouchTvActivity : ComponentActivity() {
 
     private fun closeShowcase() {
         val opened = showcase ?: return
+        syncJob?.cancel()
+        optionsOpen = false
         revision++
         navigation.reset()
         catalog?.clear()
@@ -360,7 +435,10 @@ class TouchTvActivity : ComponentActivity() {
     private inner class ShowcaseEvents(private val base: String) : Showcase.Events {
         override fun onMessage(message: ShowcaseMessage) {
             when (message) {
-                ShowcaseMessage.Ready -> restoreAfterTitle()
+                ShowcaseMessage.Ready -> {
+                    restoreAfterTitle()
+                    syncLauncher()
+                }
                 ShowcaseMessage.NetworkOnline -> Unit
                 ShowcaseMessage.BackUnhandled -> requestHub(exitIfUnavailable = true)
                 ShowcaseMessage.PlayerMenu -> Unit
@@ -372,7 +450,9 @@ class TouchTvActivity : ComponentActivity() {
             }
         }
 
-        override fun onTouchReady(source: Showcase) = Unit
+        override fun onTouchReady(source: Showcase) {
+            if (source === showcase) source.view.evaluateJavascript(shelves.options().script(), null)
+        }
 
         override fun onRoute(route: String) {
             revision++
@@ -380,10 +460,12 @@ class TouchTvActivity : ComponentActivity() {
             if (path == "/" || path.isEmpty()) {
                 showcase?.view?.evaluateJavascript("window.dispatchEvent(new Event('tt-tv-home'))", null)
                 restoreAfterTitle()
+                syncLauncher()
                 return
             }
             if (layer != TvLayer.SHOWCASE) showLayer(TvLayer.SHOWCASE)
             if (path == "/profiles" || path == "/connect" || path.startsWith("/guest/")) {
+                withdrawLauncher()
                 resetCatalog()
             }
         }

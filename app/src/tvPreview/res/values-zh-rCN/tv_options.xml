@@ -1,0 +1,11 @@
+<resources>
+  <string name="tv_options">电视主屏幕和播放</string>
+  <string name="tv_privacy_home">所有电视用户均可看到这些标题和封面。仅用于当前个人资料。是否显示取决于启动器。</string>
+  <string name="tv_watch_next">在电视上继续观看</string>
+  <string name="tv_own_channel">Touch TV 推荐</string>
+  <string name="tv_skip_notice">仅当服务器提供跳过按钮时才会自动跳过。</string>
+  <string name="tv_auto_intro">自动跳过片头</string>
+  <string name="tv_auto_credits">自动跳过片尾</string>
+  <string name="tv_missing_card">当前个人资料无法打开此内容。</string>
+  <string name="tv_unavailable">无法更新电视主屏幕。请检查启动器和服务器连接。</string>
+</resources>

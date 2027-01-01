@@ -123,21 +123,21 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
         ) {
             Label(stringResource(R.string.tv_hyperhdr), 23, Modifier.semantics { heading() }, bold = true)
             Label(stringResource(R.string.tv_hyperhdr_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
-            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_enable), enabled, Modifier.focusRequester(first)) {
+            TvSettingToggle(stringResource(R.string.tv_hyperhdr_enable), enabled, Modifier.focusRequester(first)) {
                 enabled = it
             }
-            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_low_power), lowPower) {
+            TvSettingToggle(stringResource(R.string.tv_hyperhdr_low_power), lowPower) {
                 lowPower = it
                 if (it) matchFrames = false
             }
             Label(stringResource(R.string.tv_hyperhdr_low_power_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
-            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_match_frames), matchFrames) {
+            TvSettingToggle(stringResource(R.string.tv_hyperhdr_match_frames), matchFrames) {
                 matchFrames = it
                 if (it) lowPower = false
             }
             Label(stringResource(R.string.tv_hyperhdr_match_frames_notice), 15, color = Palette.muted, lines = Int.MAX_VALUE)
-            HyperHdrToggle(stringResource(R.string.tv_hyperhdr_flat), preferFlat) { preferFlat = it }
-            HyperHdrToggle(
+            TvSettingToggle(stringResource(R.string.tv_hyperhdr_flat), preferFlat) { preferFlat = it }
+            TvSettingToggle(
                 stringResource(R.string.tv_hyperhdr_fast_capture),
                 fastCapture,
                 available = !lowPower && !matchFrames,
@@ -222,7 +222,7 @@ private fun HyperHdrForm(initial: HyperHdrSettings, cancel: () -> Unit, save: (H
 }
 
 @Composable
-private fun HyperHdrToggle(
+internal fun TvSettingToggle(
     label: String,
     checked: Boolean,
     modifier: Modifier = Modifier,

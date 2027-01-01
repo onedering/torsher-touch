@@ -108,7 +108,7 @@ class TvHomeRowsTest {
         compose.setContent {
             TvHub(onShowcase = { target = "server" }, onCollections = { target = "mix" },
                 onPick = { target = "pick" }, onPlayer = { target = "player" }, onExit = {}, onTrailers = {}, onPrivacy = {},
-                onAccounts = {}, onLanguage = {}, onLighting = { target = "light" }, onUpdate = { target = "update" })
+                onAccounts = {}, onLanguage = {}, onLighting = { target = "light" }, onUpdate = { target = "update" }, onOptions = { target = "options" })
         }
         compose.onNodeWithText("Что посмотреть").assertIsFocused()
         press(Key.DirectionCenter)
@@ -130,6 +130,9 @@ class TvHomeRowsTest {
         compose.onNodeWithText(compose.activity.getString(R.string.touch_update_title)).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("update", target)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals("options", target)
     }
 
     @Test fun playerTabOffersResumeWithoutRequestingDiscoveryGenres() {

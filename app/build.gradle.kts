@@ -6,8 +6,8 @@ plugins {
 }
 
 // Reset the Touch revision on a new server base. Android's installation counter never resets.
-val productVersion = "1.12.0-002-beta9"
-val installationCode = 101100112
+val productVersion = "1.12.0-002"
+val installationCode = 101100113
 
 // Production keys stay outside the checkout. Without credentials release artifacts stay unsigned.
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -159,6 +159,9 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.webkit)
+    for (variant in listOf("debug", "tvPreview")) {
+        add("${variant}Implementation", libs.androidx.tvprovider)
+    }
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

@@ -132,6 +132,18 @@ class PreviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "permissions"):
             preview.identity(INFO + install, APK)
 
+    def test_only_tv_builds_publish_launcher_programs(self):
+        new = INFO.replace("101100009", "101100113").replace("1.11.0", "1.12.0-002")
+        new += "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'\n"
+        tv = new.replace("local.torsher.touch", "local.torsher.touch.tv")
+        grant = "uses-permission: name='com.android.providers.tv.permission.WRITE_EPG_DATA'\n"
+        name = "Torsher-Touch-TV-1.12.0-002.apk"
+        preview.identity(tv + grant, name)
+        with self.assertRaisesRegex(ValueError, "permissions"):
+            preview.identity(tv, name)
+        with self.assertRaisesRegex(ValueError, "permissions"):
+            preview.identity(new + grant, name.replace("-TV-", "-"))
+
     def test_rejects_mismatched_metadata_debug_and_new_permissions(self):
         for bad in (INFO.replace("100009", "100008"), INFO.replace("1.11.0", "1.10.0"),
                     INFO.replace("local.torsher", "other.client"), INFO + "application-debuggable\n",

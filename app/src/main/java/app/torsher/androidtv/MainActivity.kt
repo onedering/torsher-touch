@@ -96,6 +96,7 @@ open class MainActivity : ComponentActivity() {
         val navigate = if (stereo) """
             (() => {
                 delete window.touchVrMatch;
+                delete window.touchVrLabels;
                 const same = location.hash.slice(1).replace(/%3A/gi,':') === $target;
                 window.touchNavigate($target).then(() => {
                     if (same) window.touchVrPresetRefresh?.();
@@ -677,7 +678,10 @@ open class MainActivity : ComponentActivity() {
                 if (foreground && showcase === opened && showingNative && !playing) opened.recheckExpiredSession()
             },
         )
-        val pages = NativeScreens(this, api, ::serverScreen, ::highlight, titleReady = { ready }) {
+        val pages = NativeScreens(this, api, ::serverScreen, ::highlight, titleReady = { ready }, canProbe = {
+            foreground && ready && showingNative && !playing && !guestMode && stage?.waiting != true &&
+                profilePage == null && about == null && admin == null && !picking && showcase === opened
+        }) {
             selectAction(TouchAction.Profile)
         }
         native = pages

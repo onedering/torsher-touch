@@ -67,6 +67,7 @@ fun Art(api:NativeCatalog, path:String, modifier:Modifier) {
 internal class NativeScreens(activity:android.content.Context, val api:NativeCatalog,
     private val toWeb:(String)->Unit, private val highlight:(String)->Unit,
     private val titleReady: () -> Boolean = { true },
+    private val canProbe: () -> Boolean = { false },
     private val showProfile: () -> Unit = {}) {
     private data class Visit(val tab: String, val profile: Boolean)
     private val history = ArrayDeque<Visit>()
@@ -78,8 +79,9 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
     private var refresh by mutableIntStateOf(0)
     private var resume by mutableIntStateOf(0)
     private var refreshPending = false
-    private var stereoMatches by mutableStateOf(emptySet<String>())
-    private var stereoRequest: String? = null
+    private val vrFeed by lazy { VrCinemaFeed(api) }
+    private val vrStore by lazy { VrStereoStore(activity.applicationContext, api.base) }
+    private var stereoRequest: Pair<NativeCatalog.Viewer, String>? = null
     internal var vrFile: VrCatalogFile? = null
         private set
     internal val homeMix = HomeMix(api)
@@ -103,7 +105,9 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
                         if (mode=="watchlist" || mode=="watched" || mode=="continue") key(refresh) {
                             NativeMine(api,mode,::open) { toWeb(route) }
                         }
-                        else if (mode=="vr") VrCatalogPage(api, stereoMatches, ::open, ::findStereo) { file ->
+                        else if (mode=="vr") VrCatalogPage(api, vrStore, vrFeed, ::open, ::findStereo,
+                            canProbe = { stack.isEmpty() && stereoRequest == null && canProbe() },
+                        ) { file ->
                             vrFile = file
                             if (file == null) select("library") else toWeb(file.path)
                         }
@@ -141,20 +145,21 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
     fun refreshOnReturn() { refreshPending = true }
 
     private fun findStereo(id: String) {
-        if (!titleReady() || !id.matches(Regex("tmdb:movie:[0-9]{1,12}"))) return
-        stereoMatches = stereoMatches - id
-        stereoRequest = id
+        val viewer = vrStore.viewer ?: return
+        if (!titleReady() || viewer.guest || !vrMovieId.matches(id)) return
+        stereoRequest = viewer to id
         toWeb("/title/$id/sources?touchStereo=1")
     }
 
     fun collectStereoResult(web: android.webkit.WebView) {
-        val id = stereoRequest ?: return
+        val (viewer, id) = stereoRequest ?: return
         val session = generation
         stereoRequest = null
-        web.evaluateJavascript("window.touchVrMatch === ${org.json.JSONObject.quote(id)}") { found ->
-            if (generation == session && stereoRequest != id && found == "true") {
-                stereoMatches = stereoMatches + id
-            }
+        val script = "window.touchVrMatch === ${org.json.JSONObject.quote(id)} ? window.touchVrLabels : []"
+        web.evaluateJavascript(script) { result ->
+            if (generation != session || stereoRequest != null) return@evaluateJavascript
+            val labels = runCatching { org.json.JSONArray(result) }.getOrNull() ?: return@evaluateJavascript
+            vrStore.manual(viewer, id, (0 until minOf(labels.length(), 3)).map { labels.optString(it) })
         }
     }
 
@@ -164,7 +169,6 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
 
     fun clear() {
         vrFile = null
-        stereoMatches = emptySet()
         stereoRequest = null
         history.clear()
         active = false

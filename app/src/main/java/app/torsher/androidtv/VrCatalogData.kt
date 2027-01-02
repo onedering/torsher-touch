@@ -24,6 +24,7 @@ internal data class VrCatalogMovie(
     val overview: String,
     val animated: Boolean,
     val canSearch: Boolean,
+    val tagged: Boolean = false,
 )
 
 internal data class VrCatalogFile(
@@ -120,7 +121,7 @@ internal suspend fun NativeCatalog.loadVrPanoramas(
     )
 }
 
-private suspend fun NativeCatalog.vrCatalogCheckViewer(active: NativeCatalog.Viewer, requests: Semaphore) {
+internal suspend fun NativeCatalog.vrCatalogCheckViewer(active: NativeCatalog.Viewer, requests: Semaphore) {
     requests.withPermit {
         checkEpoch(active.epoch)
         // The title and home-video endpoints do not echo the selected profile.
@@ -142,7 +143,7 @@ private suspend fun <T> vrCatalogRead(missingIsEmpty: Boolean = false, load: sus
     }
 }
 
-private fun JSONObject.vrText(field: String) = if (isNull(field)) "" else optString(field).trim()
+internal fun JSONObject.vrText(field: String) = if (isNull(field)) "" else optString(field).trim()
 
 private fun JSONObject.vrItems(field: String): List<JSONObject> {
     val rows = getJSONArray(field)

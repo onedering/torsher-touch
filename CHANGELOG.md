@@ -1,5 +1,21 @@
 # История изменений
 
+## [1.12.0-007](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-007) · 2 января 2027
+
+### Русский
+
+- **Кино 3D на Quest.** К стартовым фильмам добавилась полка с новинками по метке 3D в TMDB. Следующая страница загружается при прокрутке.
+- **Метки на обложках.** SBS означает ракурсы рядом, OU один над другим. Если в названии источника указано только 3D, раскладка остаётся неизвестной. Приложение проверяет видимые фильмы по одному, до четырёх автоматических поисков за десять минут на сервер с одного устройства. Найденные форматы сохраняются на сутки.
+- **Воспроизведение.** Touch VR распознаёт слитные обозначения вроде H264FullSBS3D и повторно читает имя файла, если оно появилось с задержкой. При разделении кадра по глазам учитывается размер изображения, сообщённый OpenXR. В обычном браузере видны обе половины. Глубину и ориентацию ещё нужно проверить на физическом Quest.
+- Установи **Touch-VR** для Quest, **Torsher-Touch** для телефона или планшета, **Torsher-Touch-TV** для Android TV поверх предыдущей версии. Изменения этого выпуска относятся к Quest. Сервер Torsher 1.12.0 обновлять не требуется. [Руководство](https://github.com/onedering/torsher-touch/blob/v1.12.0-007/docs/vr/README.md)
+
+### English
+
+- **3D Movies on Quest.** A new shelf adds recent titles tagged 3D on TMDB alongside the original collection. Scroll to load another page.
+- **Poster badges.** SBS means side by side and OU means over/under. A plain 3D label means the source name does not specify a clear layout. Touch checks visible titles one at a time, with up to four automatic searches per server per device in ten minutes. Matches are cached for 24 hours.
+- **Playback.** Touch VR recognizes joined tags such as H264FullSBS3D and retries late file headings. Per-eye cropping uses the image dimensions reported by OpenXR when available. Regular browsers still show both halves. Depth and orientation need confirmation on a physical Quest.
+- Install **Touch-VR** for Quest, **Torsher-Touch** for phones and tablets or **Torsher-Touch-TV** for Android TV over the previous version. Changes target Quest. No server update is required for Torsher 1.12.0. [Guide](https://github.com/onedering/torsher-touch/blob/v1.12.0-007/docs/vr/README.md#english)
+
 ## [1.12.0-006](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-006) · 2 января 2027
 
 ### Русский

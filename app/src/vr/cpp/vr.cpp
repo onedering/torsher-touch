@@ -49,8 +49,7 @@ struct Settings {
     int stereo = 0;
     bool full = false;
     bool swap = false;
-    int width = kWidth;
-    int height = kHeight;
+    touchvr::ImageSize decodedSize{kWidth, kHeight};
     float aspect = kPanelAspect;
     float scale = 1.0f;
     bool recenter = true;
@@ -405,6 +404,12 @@ private:
         canCurve = optional(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
         touchPlusEnabled = optional(XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME);
         touchProEnabled = optional(XR_FB_TOUCH_CONTROLLER_PRO_EXTENSION_NAME);
+        const bool canQuerySurfaceSize = has(XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME) &&
+            has(XR_FB_SWAPCHAIN_UPDATE_STATE_ANDROID_SURFACE_EXTENSION_NAME);
+        if (canQuerySurfaceSize) {
+            optional(XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME);
+            optional(XR_FB_SWAPCHAIN_UPDATE_STATE_ANDROID_SURFACE_EXTENSION_NAME);
+        }
 
         XrInstanceCreateInfoAndroidKHR androidInfo{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
         androidInfo.applicationVM = vm;
@@ -417,6 +422,9 @@ private:
         info.enabledExtensionCount = static_cast<uint32_t>(enabled.size());
         info.enabledExtensionNames = enabled.data();
         check(xrCreateInstance(&info, &instance), "xrCreateInstance");
+        if (canQuerySurfaceSize) {
+            getSwapchainState = load<PFN_xrGetSwapchainStateFB>(instance, "xrGetSwapchainStateFB");
+        }
     }
 
     void initSession() {
@@ -879,6 +887,16 @@ private:
         return {width, width / aspect};
     }
 
+    touchvr::ImageSize videoImageSize(touchvr::ImageSize decoded) const {
+        if (!getSwapchainState) return decoded;
+        // The runtime's logical imageRect extent can differ from the producer's buffer size.
+        XrSwapchainStateAndroidSurfaceDimensionsFB dimensions{XR_TYPE_SWAPCHAIN_STATE_ANDROID_SURFACE_DIMENSIONS_FB};
+        if (getSwapchainState(videoSwapchain, reinterpret_cast<XrSwapchainStateBaseHeaderFB*>(&dimensions)) != XR_SUCCESS) {
+            return decoded;
+        }
+        return touchvr::imageSize(decoded, dimensions.width, dimensions.height);
+    }
+
     float readFloat(XrAction action, XrPath hand) {
         XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};
         get.action = action;
@@ -1156,9 +1174,9 @@ private:
                         const int stereo = canStereo ? configuration.stereo : 0;
                         const float aspect = touchvr::eyeAspect(configuration.aspect, stereo, configuration.full);
                         const auto videoExtent = videoSize(configuration, size, aspect);
+                        const auto imageSize = videoImageSize(configuration.decodedSize);
                         for (int eye = 0; eye < (stereo ? 2 : 1); ++eye) {
-                            const auto rect = touchvr::crop(configuration.width, configuration.height,
-                                                            stereo, configuration.swap, eye);
+                            const auto rect = touchvr::crop(imageSize, stereo, configuration.swap, eye);
                             const auto visibility = stereo == 0 ? XR_EYE_VISIBILITY_BOTH :
                                 (eye == 0 ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT);
                             const XrSwapchainSubImage image{videoSwapchain,
@@ -1244,6 +1262,7 @@ private:
     XrSwapchain videoSwapchain = XR_NULL_HANDLE;
     XrSwapchain uiSwapchain = XR_NULL_HANDLE;
     XrSwapchain cursorSwapchain = XR_NULL_HANDLE;
+    PFN_xrGetSwapchainStateFB getSwapchainState = nullptr;
 
     XrActionSet actionSet = XR_NULL_HANDLE;
     XrAction aimAction = XR_NULL_HANDLE;
@@ -1331,8 +1350,7 @@ Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloa
         settings.full = full == JNI_TRUE;
         settings.swap = swap == JNI_TRUE;
         // The Android producer sets the buffer dimensions and may change them on HLS switches.
-        settings.width = width > 1 ? width : kWidth;
-        settings.height = height > 1 ? height : kHeight;
+        settings.decodedSize = {width > 1 ? width : kWidth, height > 1 ? height : kHeight};
     } catch (const std::exception& error) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "%s", error.what());
     }

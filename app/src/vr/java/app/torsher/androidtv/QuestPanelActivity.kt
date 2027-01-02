@@ -216,8 +216,12 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
         updateDetection()
         val web = sourceView ?: return
         sourceView = null
-        val current = generation
-        // HLS manifests often have opaque names. Take one bounded snapshot of the active file.
+        readSource(web, generation, 0)
+    }
+
+    private fun readSource(web: android.webkit.WebView, current: Long, attempt: Int) {
+        if (current != generation || !active || panel.isDestroyed) return
+        // The player heading can arrive after the first video format on opaque HLS routes.
         web.evaluateJavascript(
             """[location.hash.slice(1).split('?')[0].slice(0,256),
                (document.querySelector('.player .osd__file')?.textContent || '').trim().slice(-512)]"""
@@ -225,14 +229,24 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
             if (current != generation || !active) return@evaluateJavascript
             resolvingFile = false
             val info = runCatching { org.json.JSONArray(result) }.getOrNull() ?: org.json.JSONArray()
-            key = vrMediaKey(server, account, info.optString(0))
-            if (manual) overrides.write(key, selected) else selected = overrides.read(key)
+            val path = info.optString(0)
+            val resolved = vrMediaKey(server, account, path)
+            if (key != null && resolved != key) return@evaluateJavascript
+            if (resolved != null && key == null) {
+                key = resolved
+                if (manual) overrides.write(key, selected) else selected = overrides.read(key)
+            }
             // Home-video captions can be descriptive titles. Use the original
             // filename only when the actual player route still matches the card.
-            val label = librarySelection?.takeIf { it.path == info.optString(0) }?.name ?: info.optString(1)
-            librarySelection = null
-            if (label.isNotBlank()) filename = label
+            val label = librarySelection?.takeIf { it.path == path }?.name ?: info.optString(1)
+            filename = vrPlaybackName(filename, label)
             updateDetection()
+            if (!manual && !presenting && label.isBlank() && attempt < 3 &&
+                detected.projection == VrProjection.Flat && detected.stereo == VrStereo.Mono) {
+                web.postDelayed({ readSource(web, current, attempt + 1) }, 250L shl attempt)
+            } else {
+                librarySelection = null
+            }
         }
     }
 

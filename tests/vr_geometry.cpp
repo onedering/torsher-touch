@@ -3,12 +3,13 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <limits>
 
 namespace {
 
-void expectCrop(int width, int height, int stereo, bool swap, int eye,
+void expectCrop(touchvr::ImageSize image, int stereo, bool swap, int eye,
                 touchvr::Crop expected) {
-    const auto actual = touchvr::crop(width, height, stereo, swap, eye);
+    const auto actual = touchvr::crop(image, stereo, swap, eye);
     assert(actual.x == expected.x);
     assert(actual.y == expected.y);
     assert(actual.width == expected.width);
@@ -16,18 +17,44 @@ void expectCrop(int width, int height, int stereo, bool swap, int eye,
 }
 
 void testCrop() {
-    expectCrop(1920, 1080, 0, false, 0, {0, 0, 1920, 1080});
-    expectCrop(1920, 1080, 0, true, 1, {0, 0, 1920, 1080});
-    expectCrop(1920, 1080, 1, false, 1, {960, 0, 960, 1080});
-    expectCrop(1920, 1080, 2, false, 1, {0, 540, 1920, 540});
-    expectCrop(1921, 1081, 1, false, 0, {0, 0, 960, 1081});
-    expectCrop(1921, 1081, 1, false, 1, {960, 0, 961, 1081});
-    expectCrop(1921, 1081, 1, true, 0, {960, 0, 961, 1081});
-    expectCrop(1921, 1081, 1, true, 1, {0, 0, 960, 1081});
-    expectCrop(1921, 1081, 2, false, 0, {0, 0, 1921, 540});
-    expectCrop(1921, 1081, 2, false, 1, {0, 540, 1921, 541});
-    expectCrop(1921, 1081, 2, true, 0, {0, 540, 1921, 541});
-    expectCrop(1921, 1081, 2, true, 1, {0, 0, 1921, 540});
+    constexpr touchvr::ImageSize even{1920, 1080};
+    constexpr touchvr::ImageSize odd{1921, 1081};
+    expectCrop(even, 0, false, 0, {0, 0, 1920, 1080});
+    expectCrop(even, 0, true, 1, {0, 0, 1920, 1080});
+    expectCrop(even, 1, false, 1, {960, 0, 960, 1080});
+    expectCrop(even, 2, false, 1, {0, 540, 1920, 540});
+    expectCrop(odd, 1, false, 0, {0, 0, 960, 1081});
+    expectCrop(odd, 1, false, 1, {960, 0, 961, 1081});
+    expectCrop(odd, 1, true, 0, {960, 0, 961, 1081});
+    expectCrop(odd, 1, true, 1, {0, 0, 960, 1081});
+    expectCrop(odd, 2, false, 0, {0, 0, 1921, 540});
+    expectCrop(odd, 2, false, 1, {0, 540, 1921, 541});
+    expectCrop(odd, 2, true, 0, {0, 540, 1921, 541});
+    expectCrop(odd, 2, true, 1, {0, 0, 1921, 540});
+}
+
+void testSwapchainCrop() {
+    // A Full SBS decoder frame and its Android Surface swapchain can have different extents.
+    constexpr touchvr::ImageSize fullSbs{3840, 1080};
+    const auto image = touchvr::imageSize(fullSbs, 1920, 1080);
+    expectCrop(image, 0, false, 0, {0, 0, 1920, 1080});
+    expectCrop(image, 1, false, 0, {0, 0, 960, 1080});
+    expectCrop(image, 1, false, 1, {960, 0, 960, 1080});
+    expectCrop(image, 1, true, 0, {960, 0, 960, 1080});
+    expectCrop(image, 1, true, 1, {0, 0, 960, 1080});
+
+    const auto resized = touchvr::imageSize(fullSbs, 2560, 720);
+    expectCrop(resized, 1, false, 0, {0, 0, 1280, 720});
+    expectCrop(resized, 1, false, 1, {1280, 0, 1280, 720});
+
+    const auto overUnder = touchvr::imageSize({1920, 2160}, 1920, 1080);
+    expectCrop(overUnder, 2, false, 0, {0, 0, 1920, 540});
+    expectCrop(overUnder, 2, false, 1, {0, 540, 1920, 540});
+
+    const auto unavailable = touchvr::imageSize(fullSbs, 1920, 0);
+    expectCrop(unavailable, 1, false, 1, {1920, 0, 1920, 1080});
+    const auto invalid = touchvr::imageSize(fullSbs, std::numeric_limits<uint32_t>::max(), 1080);
+    expectCrop(invalid, 1, false, 1, {1920, 0, 1920, 1080});
 }
 
 void testEyeAspect() {
@@ -124,6 +151,7 @@ void testCurve() {
 
 int main() {
     testCrop();
+    testSwapchainCrop();
     testEyeAspect();
     testViewSize();
     testCurve();

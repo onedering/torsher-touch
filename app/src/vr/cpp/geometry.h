@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 
 namespace touchvr {
@@ -12,8 +13,20 @@ struct Crop {
     int x, y, width, height;
 };
 
+struct ImageSize {
+    int width, height;
+};
+
+inline ImageSize imageSize(ImageSize decoded, uint32_t reportedWidth, uint32_t reportedHeight) {
+    constexpr auto maxExtent = static_cast<uint32_t>(std::numeric_limits<int>::max());
+    if (reportedWidth <= 1 || reportedHeight <= 1 ||
+        reportedWidth > maxExtent || reportedHeight > maxExtent) return decoded;
+    return {static_cast<int>(reportedWidth), static_cast<int>(reportedHeight)};
+}
+
 // Stereo order is left/right for side-by-side and top/bottom for over-under.
-inline Crop crop(int width, int height, int stereo, bool swap, int eye) {
+inline Crop crop(ImageSize image, int stereo, bool swap, int eye) {
+    const auto [width, height] = image;
     const bool second = (eye == 1) != swap;
     if (stereo == 1) {
         const int half = width / 2;

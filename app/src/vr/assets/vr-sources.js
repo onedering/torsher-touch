@@ -5,26 +5,54 @@
 
   const separator = '[\\s._/-]';
   const packing = '(?:half|full|[hf])' + separator + '*';
+  const phrase = name => name.replaceAll(' ', separator + '*');
+  const videoTag = '[1-9][0-9]{2,3}[pi]|[248]k|[0-9]{2,3}fps|' +
+    'bluray|bdremux|web[._-]?(?:dl|rip)|[hx][._-]?26[45]|hevc|avc|av1';
+  const shortOu = 'ou|tab|tb|bt';
+  const stereoPair = phrase('стерео пара');
+  // Keep the release-name rules in sync with VrFormat.kt.
   const token = (pattern, flags = 'iu') =>
     new RegExp('(?<![\\p{L}\\p{N}])(?:' + pattern + ')(?![\\p{L}\\p{N}])', flags);
-  const layout = token(
-    '(?:' + packing + ')?(?:sbs|' +
-    ['side by side', 'over under', 'top bottom', 'bottom top'].map(name => name.replaceAll(' ', separator + '*')).join('|') +
-    ')|' + packing + '(?:ou|tb|tab)',
+  const compactLayout = 'sbs|sidebyside|overunder|topbottom|bottomtop|' + shortOu;
+  const compactPart = '(?:' + videoTag + '|[23][dд]|(?:half|full|[hf])?(?:' + compactLayout + ')' +
+    '|左右(?:格式|分屏)?|上下(?:格式|分屏)?)';
+  const compactRelease = token(compactPart + '{2,}', 'giu');
+  const compactPieces = new RegExp(compactPart, 'giu');
+  const videoExtension = /\.(?:mkv|mk3d|mp4|m4v|avi|mov|webm|wmv|ts|m2ts|mpg|mpeg)\s*$/iu;
+  const sbsLayout = token(
+    '(?:' + packing + ')?(?:sbs|' + phrase('side by side') + ')|' +
+    [phrase('left right'), phrase('right left'), '(?:горизонтальная|гор)' + separator + '+' + stereoPair,
+      '左右(?:格式|分屏)'].join('|'),
   );
+  const ouWords = ['over under', 'top bottom', 'bottom top'].map(phrase).join('|');
+  const ouLayout = token(
+    packing + '(?:' + shortOu + '|' + ouWords + ')|' + ouWords +
+    '|(?:вертикальная|верт)' + separator + '+' + stereoPair + '|上下(?:格式|分屏)',
+  );
+  const uppercaseSbs = token('LR|RL', 'u');
+  const uppercaseOuSuffix = token('(?:OU|TB|TAB|BT)(?=\\s*$)', 'u');
   const mono = token('2[dд]');
-  const stereo = token('3[dд]|стерео' + separator + '*пара');
-  // "ou" also occurs in titles as a word. Treat it as a layout in brackets,
-  // next to a release tag, or as an uppercase suffix.
-  const shortLayout = '(?:ou|tb|tab)';
-  const videoTag = '(?:[1-9]\\d{2,3}[pi]|[248]k|bluray|bdremux|web[ ._-]?(?:dl|rip)|[hx]26[45]|hevc)';
-  const contextualLayout = token(
-    videoTag + separator + '+' + shortLayout + '|' + shortLayout + separator + '+' + videoTag,
-  );
-  const suffixLayout = token('(?:OU|TB|TAB)(?=\\s*$)', 'u');
-  const bracketedLayout = /(?:\[\s*(?:ou|tb|tab)\s*\]|\(\s*(?:ou|tb|tab)\s*\))/iu;
-  const isStereo = title => !mono.test(title) && (layout.test(title) || stereo.test(title) ||
-    suffixLayout.test(title) || bracketedLayout.test(title) || contextualLayout.test(title));
+  const stereo = token('3[dд]|' + stereoPair);
+
+  // Bare short tags can be words in a title.
+  function contextualLayout(layout) {
+    const context = '(?:' + videoTag + '|3[dд]|(?:' + packing + ')?sbs)';
+    const tag = '(?:' + layout + ')';
+    return token(context + separator + '+' + tag + '|' + tag + separator + '+' + context +
+      '|(?<=_)' + tag + '(?=\\s*$)|(?<=\\[)\\s*' + tag + '\\s*(?=\\])|(?<=\\()\\s*' + tag + '\\s*(?=\\))');
+  }
+  const shortSbs = contextualLayout('lr|rl|左右');
+  const contextualOu = contextualLayout(shortOu + '|上下');
+
+  function sourceLabel(title) {
+    // Split runs such as 1080p24fpsH264FullSBS3D only if every part is a release tag.
+    const name = title.replace(videoExtension, '').replace(compactRelease, run => run.match(compactPieces).join(' '));
+    if (mono.test(name)) return null;
+    const sbs = sbsLayout.test(name) || uppercaseSbs.test(name) || shortSbs.test(name);
+    const ou = ouLayout.test(name) || contextualOu.test(name) || uppercaseOuSuffix.test(name);
+    if (sbs !== ou) return sbs ? 'SBS' : 'OU';
+    return stereo.test(name) ? '3D' : null;
+  }
 
   const style = document.createElement('style');
   style.id = 'tt-vr-sources-style';
@@ -63,6 +91,7 @@
     if (!presetEnabled) return;
 
     delete window.touchVrMatch;
+    delete window.touchVrLabels;
     reportedMatch = false;
     staleRows = new WeakMap();
     // Vue can change the route before it replaces the previous source list.
@@ -84,23 +113,20 @@
     const active = state.button.getAttribute('aria-pressed') === 'true';
     const { list, status } = state;
     const rows = new Map();
-    let hasMatch = false;
+    const labels = new Set();
     for (const row of list.querySelectorAll(rowsSelector)) {
       const name = row.querySelector('.source__name, .sources__addon-name')?.textContent ?? '';
       rows.set(row, name);
       const current = !state.preset || staleRows.get(row) !== name;
-      const match = active && current && isStereo(name);
-      hasMatch ||= match;
-      row.toggleAttribute('data-tt-vr-excluded', active && !match);
-      if (state.preset && match && !reportedMatch) {
-        window.touchVrMatch = presetId;
-        reportedMatch = true;
-      }
+      const label = active && current ? sourceLabel(name) : null;
+      if (label) labels.add(label);
+      row.toggleAttribute('data-tt-vr-excluded', active && !label);
     }
     state.rows = rows;
-    const message = active && !hasMatch && !list.querySelector('.sources__state--loading')
+    const message = active && !labels.size && !list.querySelector('.sources__state--loading')
       ? ttText.vr_sources_stereo_empty : '';
     if (status.textContent !== message) status.textContent = message;
+    return labels;
   }
 
   function add(controls, list) {
@@ -134,6 +160,7 @@
 
   function refresh() {
     syncPreset();
+    const presetLabels = new Set();
     for (const [panel, state] of panels) {
       if (app.contains(panel) && panel.contains(state.button) && panel.contains(state.list)) continue;
       state.focusable?.beforeUnmount?.(state.button);
@@ -156,7 +183,15 @@
       }
       if (preset || state.preset) state.button.setAttribute('aria-pressed', String(preset && presetEnabled));
       state.preset = preset;
-      apply(state);
+      const labels = apply(state);
+      if (preset) for (const label of labels) presetLabels.add(label);
+    }
+    if (presetLabels.size) {
+      window.touchVrLabels = [...presetLabels];
+      if (!reportedMatch) {
+        window.touchVrMatch = presetId;
+        reportedMatch = true;
+      }
     }
   }
 
@@ -164,6 +199,7 @@
     syncPreset();
     if (presetId === null) return;
     delete window.touchVrMatch;
+    delete window.touchVrLabels;
     reportedMatch = false;
     presetEnabled = true;
     refresh();

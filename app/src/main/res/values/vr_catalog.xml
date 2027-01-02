@@ -23,4 +23,7 @@
   <string name="vr_catalog_empty_180">No VR180 videos found. Add VR180 to the names of panoramic files in your library.</string>
   <string name="vr_catalog_empty_360">No 360° videos found. Add VR360 to the names of panoramic files in your library.</string>
   <string name="vr_catalog_open_library">Open Library</string>
+  <string name="vr_catalog_tagged">Latest tagged 3D on TMDB</string>
+  <string name="vr_catalog_tag">3D · TMDB</string>
+  <string name="vr_catalog_checking">Checking…</string>
 </resources>

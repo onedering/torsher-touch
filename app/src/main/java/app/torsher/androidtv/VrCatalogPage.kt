@@ -33,7 +33,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +53,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 
@@ -82,9 +90,11 @@ private enum class VrCatalogTab(val label: Int, val projection: VrProjection? = 
 @Composable
 internal fun VrCatalogPage(
     api: NativeCatalog,
-    matched: Set<String>,
+    store: VrStereoStore,
+    feed: VrCinemaFeed,
     open: (String) -> Unit,
     searchStereo: (String) -> Unit,
+    canProbe: () -> Boolean,
     openLibrary: (VrCatalogFile?) -> Unit,
 ) {
     var tab by rememberSaveable(api) { mutableStateOf(VrCatalogTab.Cinema) }
@@ -104,18 +114,45 @@ internal fun VrCatalogPage(
     val viewerFailed = { viewerUnavailable = true }
 
     LaunchedEffect(api, viewerAttempt) {
-        loadVrCatalogSection(viewerFailed, viewerFailed) { viewer = api.viewer(keepGuest = true) }
+        loadVrCatalogSection(viewerFailed, viewerFailed) { viewer = api.viewer(keepGuest = true).also(store::bind) }
     }
     LaunchedEffect(api, active, enteredCinema, movieAttempt) {
         if (!enteredCinema || active == null) return@LaunchedEffect
         loadVrCatalogSection(viewerFailed, { cinema = VrCatalogShelf(loading = false, incomplete = true) }) {
-            api.loadVrCinema(active, requests) { cinema = it }
+            feed.load(active, requests, refresh = movieAttempt > 0) { cinema = it }
         }
     }
     LaunchedEffect(api, active, enteredPanoramas, libraryAttempt) {
         if (!enteredPanoramas || active == null) return@LaunchedEffect
         loadVrCatalogSection(viewerFailed, { panoramas = VrCatalogShelf(loading = false, incomplete = true) }) {
             panoramas = api.loadVrPanoramas(active, requests)
+        }
+    }
+
+    val visible = remember(api, active) { mutableStateMapOf<Any, String>() }
+    val foreground by rememberUpdatedState(canProbe)
+    val panel = LocalView.current
+    val inCinema = active != null && tab == VrCatalogTab.Cinema && !cinema.loading
+    val lastTagged = cinema.items.lastOrNull { it.tagged }?.id
+    val nearEnd = lastTagged != null && lastTagged in visible.values
+    LaunchedEffect(active, inCinema, lastTagged, nearEnd) {
+        if (!inCinema || !nearEnd || !feed.hasMore || active == null) return@LaunchedEffect
+        delay(700)
+        if (panel.isShown && panel.hasWindowFocus()) {
+            loadVrCatalogSection(viewerFailed, { cinema = cinema.copy(incomplete = true) }) {
+                feed.more(active, requests) { cinema = it }
+            }
+        }
+    }
+    LaunchedEffect(active, inCinema, selectedMovie) {
+        if (!inCinema || active == null || active.guest) return@LaunchedEffect
+        delay(4_000)
+        while (isActive) {
+            if (panel.isShown && panel.hasWindowFocus() && foreground()) {
+                val candidates = visible.values.distinct().sortedByDescending { it == selectedMovie }
+                loadVrCatalogSection(viewerFailed, {}) { store.checkNext(api, active, candidates) }
+            }
+            delay(5_000)
         }
     }
 
@@ -139,7 +176,7 @@ internal fun VrCatalogPage(
                 val input = LocalInputModeManager.current
                 var focusHero by remember { mutableStateOf(false) }
                 LazyColumn(
-                    Modifier.fillMaxWidth().weight(1f),
+                    Modifier.fillMaxWidth().weight(1f).testTag("vr-sections"),
                     state = list,
                     contentPadding = PaddingValues(top = if (compact) 4.dp else 12.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -152,7 +189,7 @@ internal fun VrCatalogPage(
                         }
                     } else if (tab == VrCatalogTab.Cinema) {
                         cinemaRows(
-                            api, cinema, matched, wide, compact, inset, poster, open, searchStereo,
+                            api, cinema, store, visible, wide, compact, inset, poster, open, searchStereo,
                             selectedMovie, focusHero, heroFocused = { focusHero = false },
                             choose = { id ->
                                 selectedMovie = id
@@ -244,7 +281,8 @@ private fun VrCatalogTabs(tab: VrCatalogTab, select: (VrCatalogTab) -> Unit, mod
 private fun LazyListScope.cinemaRows(
     api: NativeCatalog,
     shelf: VrCatalogShelf<VrCatalogMovie>,
-    matched: Set<String>,
+    store: VrStereoStore,
+    visible: MutableMap<Any, String>,
     wide: Boolean,
     compact: Boolean,
     inset: Dp,
@@ -273,20 +311,25 @@ private fun LazyListScope.cinemaRows(
     }
     item("cinema-hero") {
         VrCinemaHero(
-            api, hero, hero.id in matched, wide, compact, inset, focusHero, heroFocused, { open(hero.id) }, { searchStereo(hero.id) },
+            api, hero, store.matches[hero.id].orEmpty(), store.checking == hero.id, visible,
+            wide, compact, inset, focusHero, heroFocused, { open(hero.id) }, { searchStereo(hero.id) },
         )
     }
-    val found = shelf.items.filter { it.id in matched }
+    val found = shelf.items.filter { it.id in store.matches }
     if (found.isNotEmpty()) item("cinema-found") {
-        VrMovieRow(api, R.string.vr_catalog_found, found, matched, inset, poster, hero.id, choose)
+        VrMovieRow(api, R.string.vr_catalog_found, found, store, visible, inset, poster, hero.id, choose)
     }
-    val theatrical = shelf.items.filterNot { it.animated }
+    val tagged = shelf.items.filter { it.tagged }
+    if (tagged.isNotEmpty()) item("cinema-tagged") {
+        VrMovieRow(api, R.string.vr_catalog_tagged, tagged, store, visible, inset, poster, hero.id, choose)
+    }
+    val theatrical = shelf.items.filterNot { it.animated || it.tagged }
     if (theatrical.isNotEmpty()) item("cinema-theatrical") {
-        VrMovieRow(api, R.string.vr_catalog_theatrical, theatrical, matched, inset, poster, hero.id, choose)
+        VrMovieRow(api, R.string.vr_catalog_theatrical, theatrical, store, visible, inset, poster, hero.id, choose)
     }
     val animation = shelf.items.filter { it.animated }
     if (animation.isNotEmpty()) item("cinema-animated") {
-        VrMovieRow(api, R.string.vr_catalog_animation, animation, matched, inset, poster, hero.id, choose)
+        VrMovieRow(api, R.string.vr_catalog_animation, animation, store, visible, inset, poster, hero.id, choose)
     }
     if (shelf.incomplete && !shelf.loading) item("cinema-partial") {
         VrCatalogMessage(stringResource(R.string.vr_catalog_movies_partial), inset, retry = retry)
@@ -298,7 +341,9 @@ private fun LazyListScope.cinemaRows(
 private fun VrCinemaHero(
     api: NativeCatalog,
     movie: VrCatalogMovie,
-    matched: Boolean,
+    labels: Set<String>,
+    checking: Boolean,
+    visible: MutableMap<Any, String>,
     wide: Boolean,
     compact: Boolean,
     inset: Dp,
@@ -308,6 +353,7 @@ private fun VrCinemaHero(
     search: () -> Unit,
 ) {
     val shape = RoundedCornerShape(24.dp)
+    val matched = labels.isNotEmpty()
     val shade = Color(0xFF0D1420)
     val art = movie.backdrop.ifBlank { movie.poster }
     val focus = remember { FocusRequester() }
@@ -319,7 +365,7 @@ private fun VrCinemaHero(
     }
     val minHeight = if (compact) 160.dp else if (wide) 336.dp else 284.dp
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = inset).defaultMinSize(minHeight = minHeight)
+        Modifier.trackVisibleMovie(movie.id, visible).fillMaxWidth().padding(horizontal = inset).defaultMinSize(minHeight = minHeight)
             .clip(shape).background(Brush.linearGradient(listOf(shade, Color(0xFF25424B))))
             .border(1.dp, catalogBorder, shape),
     ) {
@@ -342,8 +388,13 @@ private fun VrCinemaHero(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 VrCatalogBadge(
-                    stringResource(if (matched) R.string.vr_catalog_matched else R.string.vr_catalog_released),
-                    matched,
+                    when {
+                        matched -> labels.joinToString(" · ")
+                        checking -> stringResource(R.string.vr_catalog_checking)
+                        movie.tagged -> stringResource(R.string.vr_catalog_tag)
+                        else -> stringResource(R.string.vr_catalog_released)
+                    },
+                    matched && "3D" !in labels,
                 )
                 if (movie.year.isNotBlank()) Label(movie.year, 15, color = catalogMuted, lines = 1)
             }
@@ -375,7 +426,8 @@ private fun VrMovieRow(
     api: NativeCatalog,
     label: Int,
     movies: List<VrCatalogMovie>,
-    matched: Set<String>,
+    store: VrStereoStore,
+    visible: MutableMap<Any, String>,
     inset: Dp,
     width: Dp,
     selected: String,
@@ -392,10 +444,11 @@ private fun VrMovieRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(movies, key = { it.id }) { movie ->
-                val hasMatch = movie.id in matched
+                val labels = store.matches[movie.id].orEmpty()
+                val hasMatch = labels.isNotEmpty()
                 val interaction = remember { MutableInteractionSource() }
                 Column(
-                    Modifier.width(width).posterFeedback(interaction).clip(catalogCard)
+                    Modifier.trackVisibleMovie(movie.id, visible).width(width).posterFeedback(interaction).clip(catalogCard)
                         .selectable(
                             movie.id == selected, interactionSource = interaction, indication = null, role = Role.Button,
                             onClick = { choose(movie.id) },
@@ -409,6 +462,14 @@ private fun VrMovieRow(
                     ) {
                         if (movie.poster.isNotBlank()) Art(api, movie.poster, Modifier.matchParentSize())
                         else VrCatalogIcon(R.drawable.nav_movies, catalogMuted, Modifier.size(36.dp))
+                        if (hasMatch || store.checking == movie.id) {
+                            Box(Modifier.align(Alignment.TopStart).padding(7.dp)) {
+                                VrCatalogBadge(
+                                    if (hasMatch) labels.joinToString(" · ") else stringResource(R.string.vr_catalog_checking),
+                                    hasMatch && "3D" !in labels,
+                                )
+                            }
+                        }
                     }
                     Label(
                         movie.title, 16, Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
@@ -421,6 +482,21 @@ private fun VrMovieRow(
                     )
                 }
             }
+        }
+    }
+}
+
+// Lazy layouts can precompose cards. Only count a card once it is in the viewport.
+@Composable
+private fun Modifier.trackVisibleMovie(id: String, visible: MutableMap<Any, String>): Modifier {
+    val token = remember(id) { Any() }
+    DisposableEffect(token, visible) { onDispose { visible.remove(token) } }
+    return onGloballyPositioned {
+        val bounds = it.boundsInWindow()
+        if (bounds.width > it.size.width / 2f && bounds.height > it.size.height / 3f) {
+            visible[token] = id
+        } else {
+            visible.remove(token)
         }
     }
 }

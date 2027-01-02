@@ -23,4 +23,7 @@
   <string name="vr_catalog_empty_180">Видео VR180 не найдены. Добавь метку VR180 в имена панорамных файлов в библиотеке.</string>
   <string name="vr_catalog_empty_360">Видео 360° не найдены. Добавь метку VR360 в имена панорамных файлов в библиотеке.</string>
   <string name="vr_catalog_open_library">Открыть библиотеку</string>
+  <string name="vr_catalog_tagged">Новое с меткой 3D в TMDB</string>
+  <string name="vr_catalog_tag">3D · TMDB</string>
+  <string name="vr_catalog_checking">Проверяем…</string>
 </resources>

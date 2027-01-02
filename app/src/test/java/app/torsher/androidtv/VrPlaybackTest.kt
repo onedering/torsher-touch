@@ -11,6 +11,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class VrPlaybackTest {
+    @Test fun delayedCompactHeadingOpensOneStereoSessionAndSurvivesPlainCaptions() {
+        val file = "Ready Player One 2018 (1080p24fpsH264FullSBS3D).mkv"
+        val entry = VrAutoEntry()
+        fun detect(label: String) = detectVrFormat(label, -1, 3840, 1080).forHeadset()
+        val initial = vrPlaybackName("playlist.m3u8", "")
+        assertFalse(entry.claim(detect(initial), true))
+        val recovered = vrPlaybackName(initial, file)
+        assertEquals(file, vrPlaybackName(recovered, "Now playing"))
+        val format = detect(recovered)
+        assertEquals(VrFormat(VrProjection.Fill, VrStereo.SideBySide, VrPacking.Full, false), format)
+        assertTrue(entry.claim(format, true))
+        assertFalse(entry.claim(format, true))
+    }
+
     @Test fun immersiveAutoEntryIsOncePerFileAndWaitsForForeground() {
         val stereo = detectVrFormat("movie.HSBS.mkv", -1, 1920, 1080).forHeadset()
         assertEquals(VrProjection.Fill, stereo.projection)

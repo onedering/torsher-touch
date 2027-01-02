@@ -3,7 +3,6 @@ package app.torsher.androidtv
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -14,6 +13,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,9 @@ class VrCatalogUiTest {
             "/api/profiles" -> JSONObject(
                 """{"selected":true,"currentId":"viewer","items":[{"id":"viewer","language":"ru-RU"}]}"""
             )
+            "/api/catalog/discover" -> JSONObject(
+                """{"page":1,"items":[{"id":"tmdb:movie:801","kind":"movie","title":"Из каталога"}]}"""
+            )
             "/api/catalog/titles/$avatar" -> JSONObject(
                 """{"id":"$avatar","kind":"movie","title":"Серверное название","year":2009}"""
             )
@@ -51,11 +55,13 @@ class VrCatalogUiTest {
         }
     })
 
+    private val store by lazy { VrStereoStore(compose.activity, api.base) }
+    private val feed = VrCinemaFeed(api)
+
     @Test fun releaseAndSourceMatchUseDifferentLabelsAndActions() {
-        val matches = mutableStateOf(emptySet<String>())
         val actions = mutableListOf<Pair<String, String>>()
         compose.setContent {
-            VrCatalogPage(api, matches.value, { actions += "open" to it }, { actions += "search" to it }, {})
+            VrCatalogPage(api, store, feed, { actions += "open" to it }, { actions += "search" to it }, { false }, {})
         }
         awaitText("Найти 3D-источники")
         compose.onNodeWithText("3D и VR").assertIsDisplayed()
@@ -64,12 +70,17 @@ class VrCatalogUiTest {
         compose.onNodeWithText("3D-источник найден").assertDoesNotExist()
         compose.onNodeWithText("Найти 3D-источники").performClick()
         compose.onNodeWithText("О фильме").performClick()
+        compose.onNodeWithTag("vr-sections").performScrollToKey("cinema-theatrical")
         compose.onNodeWithText("Другой фильм").performScrollTo().performClick()
         awaitText("Найти 3D-источники")
         compose.onNodeWithText("Найти 3D-источники").performClick()
-        compose.runOnIdle { matches.value = setOf(otherFilm) }
+        compose.runOnIdle { store.manual(checkNotNull(store.viewer), otherFilm, listOf("SBS")) }
         awaitText("Открыть 3D-источники")
         compose.onNodeWithText("Открыть 3D-источники").performClick()
+        compose.onAllNodesWithText("SBS")[0].assertIsDisplayed()
+        compose.onNodeWithTag("vr-sections").performScrollToKey("cinema-tagged")
+        compose.onNodeWithText("Из каталога").performScrollTo().performClick()
+        awaitText("3D · TMDB")
         compose.runOnIdle {
             assertEquals(listOf("search" to avatar, "open" to avatar, "search" to otherFilm, "search" to otherFilm), actions)
         }
@@ -79,7 +90,7 @@ class VrCatalogUiTest {
         var searched: String? = null
         compose.setContent {
             Box(Modifier.size(860.dp, 250.dp)) {
-                VrCatalogPage(api, emptySet(), {}, { searched = it }, {})
+                VrCatalogPage(api, store, feed, {}, { searched = it }, { false }, {})
             }
         }
         awaitText("Найти 3D-источники")
@@ -93,7 +104,7 @@ class VrCatalogUiTest {
     @Config(qualifiers = "ru-w412dp-h700dp-port")
     @Test fun panoramaTabsOpenMatchingVideosAndOfferLibraryWhenEmpty() {
         val paths = mutableListOf<String>()
-        compose.setContent { VrCatalogPage(api, emptySet(), {}, {}, { paths += it?.path ?: "/library" }) }
+        compose.setContent { VrCatalogPage(api, store, feed, {}, {}, { false }, { paths += it?.path ?: "/library" }) }
 
         tab("VR180").performClick().assertIsSelected()
         awaitText("Побережье VR180")
@@ -124,7 +135,8 @@ class VrCatalogUiTest {
                 else -> throw NativeCatalog.Failure(404)
             }
         })
-        compose.setContent { VrCatalogPage(changing, emptySet(), {}, {}, {}) }
+        val changingFeed = VrCinemaFeed(changing)
+        compose.setContent { VrCatalogPage(changing, store, changingFeed, {}, {}, { false }, {}) }
         awaitText("Найти 3D-источники")
         profile.set("second")
         remaining.complete(Unit)

@@ -18,6 +18,15 @@ internal fun VrFormat.supported(canStereo: Boolean, canPanorama: Boolean, canCur
     )
 }
 
+// Prefer the actual filename to a plain display title. Never infer SBS from the frame ratio alone.
+internal fun vrPlaybackName(streamName: String, heading: String): String {
+    if (heading.isBlank()) return streamName
+    val stream = detectVrFormat(streamName, -1, 0, 0)
+    if (stream.stereo == VrStereo.Mono && stream.projection == VrProjection.Flat) return heading
+    val label = detectVrFormat(heading, -1, 0, 0)
+    return if (label.stereo == VrStereo.Mono && label.projection == VrProjection.Flat) streamName else heading
+}
+
 // Explicit protocol values for vr.cpp. Never depend on enum ordering or persisted strings.
 internal val VrProjection.nativeCode get() = when (this) {
     VrProjection.Auto, VrProjection.Flat -> 0

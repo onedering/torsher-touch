@@ -23,4 +23,7 @@
   <string name="vr_catalog_empty_180">未找到 VR180 视频。请在媒体库的全景文件名中添加 VR180。</string>
   <string name="vr_catalog_empty_360">未找到 360° 视频。请在媒体库的全景文件名中添加 VR360。</string>
   <string name="vr_catalog_open_library">打开媒体库</string>
+  <string name="vr_catalog_tagged">TMDB 最新 3D 标签影片</string>
+  <string name="vr_catalog_tag">3D · TMDB</string>
+  <string name="vr_catalog_checking">检查中…</string>
 </resources>

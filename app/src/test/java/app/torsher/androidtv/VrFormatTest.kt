@@ -54,6 +54,52 @@ class VrFormatTest {
         assertEquals(VrFormat(VrProjection.Flat, VrStereo.SideBySide, VrPacking.Half), halfSbs)
         val fullOu = detectVrFormat("Clip_FOU.mkv", C.STEREO_MODE_MONO, 1920, 1080)
         assertEquals(VrFormat(VrProjection.Flat, VrStereo.TopBottom, VrPacking.Full), fullOu)
+        val compact = "Ready Player One 2018 (1080p24fpsH264FullSBS3D).mkv"
+        assertEquals(topBottom, detectVrFormat(compact, C.STEREO_MODE_TOP_BOTTOM, 1920, 1080))
+        assertEquals(VrStereo.Mono, detectVrFormat(compact, C.STEREO_MODE_STEREO_MESH, 3840, 1080).stereo)
+    }
+
+    @Test fun compactReleaseNamesSelectStereoAndPacking() {
+        val examples = mapOf(
+            "Ready Player One 2018 (1080p24fpsH264FullSBS3D).mkv" to (VrStereo.SideBySide to VrPacking.Full),
+            "Film.2160pH2653DHalfSBS.mkv" to (VrStereo.SideBySide to VrPacking.Half),
+            "Film.1080p24fpsHEVCFullOU3D.mkv" to (VrStereo.TopBottom to VrPacking.Full),
+            "Film.1080pHalfTopBottom3D.mkv" to (VrStereo.TopBottom to VrPacking.Half),
+            "Фильм [Горизонтальная стереопара]" to (VrStereo.SideBySide to VrPacking.Half),
+            "Фильм [Вертикальная стерео-пара]" to (VrStereo.TopBottom to VrPacking.Half),
+            "电影.1080p.左右3D" to (VrStereo.SideBySide to VrPacking.Half),
+            "电影.[上下格式]" to (VrStereo.TopBottom to VrPacking.Half),
+        )
+        for ((filename, expected) in examples) {
+            assertEquals(filename, VrFormat(VrProjection.Flat, expected.first, expected.second),
+                detectVrFormat(filename, Format.NO_VALUE, 1920, 1080))
+            assertEquals(filename, setOf(if (expected.first == VrStereo.SideBySide) "SBS" else "OU"),
+                vrSourceLabels(filename))
+        }
+    }
+
+    @Test fun sourceLabelsRequireStereoEvidenceAndPreferKnownLayout() {
+        val examples = mapOf(
+            "Film.3D.BluRay" to setOf("3D"),
+            "Фильм.3Д.1080p" to setOf("3D"),
+            "Фильм (стерео-пара)" to setOf("3D"),
+            "Film.SBS.OU.3D" to setOf("3D"),
+            "Film.OU.1080p" to setOf("OU"),
+            "Film (Top/Bottom) 2160p" to setOf("OU"),
+            "Film OU.MKV" to setOf("OU"),
+            "Film 3D 2D edition 1080p" to emptySet(),
+            "Film.1080pH264FullSBS3D2D.mkv" to emptySet(),
+            "Film.SBS.OU.mkv" to emptySet(),
+            "Film.H264FullSBS3DPrint.mkv" to emptySet(),
+            "Film.SBStudio.3DPrint" to emptySet(),
+            "L'amour ou la mort 1080p" to emptySet(),
+            "L_amour_ou_la_mort.1080p" to emptySet(),
+            "LA VIE OU LA MORT 1080p" to emptySet(),
+            "Курс 3Дизайна" to emptySet(),
+        )
+        for ((filename, expected) in examples) {
+            assertEquals(filename, expected, vrSourceLabels(filename))
+        }
     }
 
     @Test fun filenamePackingAndEyeOrderAreIndependent() {

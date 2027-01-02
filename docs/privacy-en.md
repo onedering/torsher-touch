@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Torsher Touch, Touch TV and Torsher Virtual Touch · Updated January 1, 2027
+Torsher Touch, Touch TV and Torsher Virtual Touch · Updated January 2, 2027
 
 The apps connect to the Torsher server you choose. None of these apps include advertising or analytics software. The apps do not send your viewing history or crash reports to the developer.
 
@@ -22,6 +22,7 @@ Torsher Virtual Touch keeps projection and stereo preferences on the headset, ke
 
 - **Ratings import.** The original CSV file and Kinopoisk identifiers stay on your device. When you submit entries for matching, the server receives each title, year, type and rating. It may query TMDB to find matches. Closing the window leaves the job on your server. You can cancel matching before confirming the import into your profile.
 - **Trailers.** Without a key, Touch opens the title’s videos page on TMDB. Touch sends your saved key or token only to TMDB, along with the search language, media type and title ID. The external app receives a YouTube or TMDB link without your key or Torsher session data.
+- **3D Movies on Quest.** While the section is visible, Touch requests the collection from your server and checks visible movies for sources one at a time. Your server may contact its configured indexers. Guests skip automatic searches. A profile-specific cache stores movie IDs, check times and format labels. Matches are reused for 24 hours and empty results for six hours. This cache excludes release names and links.
 - **Android TV home screen.** If enabled, Touch TV shares titles, cover art and launch links with the TV provider and launcher. Continue watching also includes episode numbers, duration and playback position. Anyone using the TV may see them. Turn the features off under TV home & playback. The launcher manages manually saved cards and its own cache.
 - **GitHub.** When you check for updates, Touch requests the list of releases from GitHub. If you choose to download an update, Touch saves the APK from GitHub in the app cache and verifies it. Android asks for confirmation before installing it. These requests do not include your server address, profile or watch history.
 

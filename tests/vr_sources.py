@@ -69,12 +69,17 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     'Film.1080p.SBS.BluRay', 'Film.3D.H-SBS', 'Feature.side-by-side.1080p',
     'Film.OU.1080p', 'Film [ou] BluRay', 'Film.720p.ou', 'Film.Half.Over-Under.1080p', 'Film OU',
     'Film (Top/Bottom) 2160p', 'Film.Name.3D.BluRay', 'Film.FullOU.1080p',
+    'Ready Player One 2018 (1080p24fpsH264FullSBS3D).mkv',
+    'Film.2160pH2653DHalfSBS.mkv', 'Film.1080p24fpsHEVCFullOU3D.mkv', 'Film.1080pHalfTopBottom3D.mkv',
+    'Film.SBS.OU.3D', 'Film OU.MKV', '电影.1080p.左右3D', '电影.[上下格式]',
     'Фильм [Горизонтальная стереопара]', 'Фильм.3Д.1080p', 'Фильм (стерео-пара)',
+    'Фильм [Вертикальная стерео-пара]',
   ].map(title => row(list, title));
   const mono = [
     'Film 1920x1080', 'Film 3840x2160 4K HDR', 'Film.1080p.WEB-DL', 'Film 360p',
     'Film.SBStudio.3DPrint', 'Film.OUniversal', 'L\\'amour ou la mort 1080p', 'LA VIE OU LA MORT 1080p',
-    'Film 3D 2D edition 1080p', '2D Film 4K',
+    'L_amour_ou_la_mort.1080p', 'Film 3D 2D edition 1080p', '2D Film 4K',
+    'Film.1080pH264FullSBS3D2D.mkv', 'Film.H264FullSBS3DPrint.mkv', 'Film.SBS.OU.mkv',
     'Фильм 2Д 1080p', 'Фильм звук стерео', 'Курс 3Дизайна',
   ].map(title => row(list, title));
   const addon = row(list, 'Addon release (Full SBS)', true);
@@ -83,7 +88,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
   chip.click();
   verify(chip.getAttribute('aria-pressed') === 'true', 'pressed state');
-  verify(window.touchVrMatch === undefined, 'ordinary screen does not report a match');
+  verify(window.touchVrMatch === undefined && window.touchVrLabels === undefined, 'ordinary screen does not report a match');
   for (const release of [...stereo, addon]) verify(visible(release), release.textContent);
   for (const release of mono) verify(!visible(release), release.textContent);
   let selected = false;
@@ -147,9 +152,15 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   const flat = row(thirdList, 'Feature 2D OU');
   await tick();
   verify(!visible(resolution) && !visible(flat) && window.touchVrMatch === undefined, 'ordinary rows do not match');
-  const release = row(thirdList, 'Feature Full SBS');
+  const release = row(thirdList, 'Ready Player One 2018 (1080p24fpsH264FullSBS3D).mkv');
   await tick();
   verify(visible(release) && window.touchVrMatch === 'tmdb:movie:42', 'matching row reports decoded ID');
+  verify(window.touchVrLabels.join() === 'SBS', 'compact release reports SBS without a generic label');
+  row(thirdList, 'Feature (HalfSBS3D)');
+  row(thirdList, 'Feature.1080p24fpsHEVCFullOU3D.mkv');
+  row(thirdList, 'Feature.3D', true);
+  await tick();
+  verify(window.touchVrLabels.join() === 'SBS,OU,3D', 'asynchronous results report each distinct layout');
 
   thirdChip.click();
   const anotherFlat = row(thirdList, 'Feature 1080p');
@@ -159,16 +170,19 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   window.touchVrPresetRefresh();
   verify(thirdChip.getAttribute('aria-pressed') === 'true' && !visible(anotherFlat), 'same-hash re-search re-enables preset');
   verify(window.touchVrMatch === 'tmdb:movie:42', 'same-hash re-search reports the current list');
+  verify(window.touchVrLabels.join() === 'SBS,OU,3D', 'same-hash re-search reports the current labels');
 
   navigate('#/title/another/sources?touchStereo=1');
-  verify(window.touchVrMatch === undefined && !visible(release), 'stale stereo row does not match the next request');
+  verify(window.touchVrMatch === undefined && window.touchVrLabels === undefined && !visible(release), 'stale stereo row does not match the next request');
   const replacement = row(thirdList, 'Another Feature.3D', true);
   await tick();
   verify(window.touchVrMatch === 'another' && visible(replacement), 'new result on reused panel reports next title');
+  verify(window.touchVrLabels.join() === '3D', 'next title only reports its own labels');
   thirdChip.click();
   verify(thirdChip.getAttribute('aria-pressed') === 'false', 'second title can turn preset off');
   navigate('#/title/another/files/123?touchStereo=1');
   verify(window.touchVrMatch === 'another', 'match remains available on native return');
+  verify(window.touchVrLabels.join() === '3D', 'labels remain available on native return');
   verify(thirdChip.getAttribute('aria-pressed') === 'false' && visible(anotherFlat), 'flag on another screen does not filter');
   third.remove();
   await tick();

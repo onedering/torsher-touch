@@ -73,6 +73,13 @@ class Fixture(BaseHTTPRequestHandler):
                 "/api/health": {"status": "ok"},
                 "/api/profiles": {"selected": True, "currentId": viewer, "items": [{"id": viewer, "name": viewer}]},
                 "/api/home": {"rows": []},
+                "/api/catalog/discover": {"page": 1, "totalPages": 1, "items": [
+                    {"id": "tmdb:movie:801", "kind": "movie", "title": "Clouds"},
+                ]},
+                "/api/titles/tmdb:movie:19995/sources": {"indexers": {"total": 1, "failed": []}, "candidates": []},
+                "/api/titles/tmdb:movie:801/sources": {"indexers": {"total": 1, "failed": []}, "candidates": [
+                    {"title": "Clouds.1080p24fpsH264FullSBS3D.mkv", "confidence": "high"},
+                ]},
                 "/api/catalog/titles/tmdb:movie:19995": {
                     "id": "tmdb:movie:19995", "kind": "movie", "title": "Skyline", "year": 2009,
                 },
@@ -165,6 +172,7 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
                 wait("View 3D Sources")
                 shell("wm", "user-rotation", "lock", "0")
                 wait("View 3D Sources", rotation="0")
+                wait("SBS")
             tap(wait("Profile"))
             wait("Amber")
             if quest:

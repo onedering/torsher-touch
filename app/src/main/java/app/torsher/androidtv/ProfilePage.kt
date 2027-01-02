@@ -51,6 +51,8 @@ class ProfilePage @JvmOverloads constructor(
 ) : ScrollView(context) {
     var onThemeChanged: () -> Unit = {}
     private var statsJob: Job? = null
+    // The source picker and title pages don't have a storefront profile rail.
+    private var activeName: String? = null
     private val ownerControls = mutableListOf<View>()
     private val guestControls = mutableListOf<View>()
     var guestMode = false
@@ -169,6 +171,7 @@ class ProfilePage @JvmOverloads constructor(
     private fun stopStats() {
         statsJob?.cancel()
         statsJob = null
+        activeName = null
         bindStats(ProfileStats())
     }
 
@@ -208,17 +211,31 @@ class ProfilePage @JvmOverloads constructor(
         if (guestMode || !isAttachedToWindow || statsJob != null) return
         statsJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
             try {
-                api.profileStats { stats ->
+                api.profileStats(onViewer = { title ->
+                    if (isActive && isAttachedToWindow && !guestMode && title.isNotEmpty()) {
+                        activeName = title
+                        name.text = title
+                    }
+                }) { stats ->
                     if (isActive && isAttachedToWindow && !guestMode) bindStats(stats)
                 }
             } catch (e: CancellationException) {
                 // A catalog reset can invalidate counts while the page itself is still active.
-                if (isActive) bindStats(ProfileStats())
+                if (isActive) clearViewer()
                 throw e
-            } catch (_: Exception) {
-                if (isActive) bindStats(ProfileStats())
+            } catch (e: Exception) {
+                if (isActive) {
+                    if (e is NativeCatalog.Failure && e.sessionChanged) clearViewer()
+                    else bindStats(ProfileStats())
+                }
             }
         }
+    }
+
+    private fun clearViewer() {
+        activeName = null
+        bind("{}")
+        bindStats(ProfileStats())
     }
 
     // evaluateJavascript cannot await a Promise. Only read results for this page instance.
@@ -255,7 +272,7 @@ class ProfilePage @JvmOverloads constructor(
         val fallback = context.getString(if (guestMode) R.string.guest_badge else R.string.nav_viewer)
         val title = viewer?.takeUnless { it.isNull("name") }?.optString("name")?.trim().orEmpty()
             .ifEmpty { fallback }
-        name.text = title
+        name.text = activeName ?: title
         guestBadge.isVisible = guestMode && title != fallback
         val color = runCatching { viewer?.optString("color").orEmpty().toColorInt() }.getOrDefault(0xFFB97416.toInt())
         ring.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,

@@ -118,6 +118,25 @@ class ProfileStatsTest {
         assertEquals(listOf(counts), updates)
     }
 
+    @Test fun nameUsesTheExistingProfileRequestEvenWithoutCounts() = runBlocking {
+        var reads = 0
+        val names = mutableListOf<String>()
+        val api = NativeCatalog("https://example.invalid", jsonLoader = { uri ->
+            when (uri.path) {
+                "/api/profiles" -> {
+                    reads++
+                    JSONObject("""{"selected":true,"currentId":"one","items":[{"id":"one","name":" Amber "}]}""")
+                }
+                "/api/mine/v1/section-counts" -> throw NativeCatalog.Failure(404)
+                else -> throw AssertionError("Unexpected request $uri")
+            }
+        })
+        val failure = runCatching { api.profileStats(onViewer = { names.add(it) }) { fail() } }
+        assertEquals(404, (failure.exceptionOrNull() as NativeCatalog.Failure).status)
+        assertEquals(listOf("Amber"), names)
+        assertEquals(1, reads)
+    }
+
     @Test fun guestNeverReadsCountsOrDiary() = runBlocking {
         val api = NativeCatalog("https://example.invalid", jsonLoader = { uri ->
             when (uri.path) {
@@ -126,7 +145,7 @@ class ProfileStatsTest {
                 else -> throw AssertionError("Unexpected guest request $uri")
             }
         })
-        api.profileStats { fail("Guest received stats") }
+        api.profileStats(onViewer = { fail("Guest received a profile name") }) { fail("Guest received stats") }
     }
 
     @Test fun missingProfileAndSessionChangesRejectResultsWithoutRetry() = runBlocking {

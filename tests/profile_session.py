@@ -159,6 +159,7 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
                 tap(wait("Find 3D Sources"))
                 if not server.stereo_ready.wait(15):
                     raise AssertionError("The Quest source preset did not isolate the stereo release")
+                wait("Film HSBS", forbidden=("Film 2D",))
                 capture("quest-sources", landscape=True)
                 shell("input", "keyevent", "KEYCODE_BACK")
                 wait("View 3D Sources")

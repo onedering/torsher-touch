@@ -31,11 +31,15 @@ private const val DIARY_PAGES = 30
 internal suspend fun NativeCatalog.profileStats(
     reads: MineReads = MineReads(),
     timeoutMillis: Long = 6_500,
+    onViewer: (String) -> Unit = {},
     publish: (ProfileStats) -> Unit,
 ) {
     withTimeoutOrNull(timeoutMillis) {
         val active = reads.read { viewer() }
         if (active.guest) return@withTimeoutOrNull
+        ensureActive()
+        checkEpoch(active.epoch)
+        onViewer(active.name.trim())
         val query = mapOf("expectedProfileId" to active.id, "language" to active.language)
         suspend fun personal(path: String, extra: Map<String, String> = emptyMap()): JSONObject {
             val page = reads.read {

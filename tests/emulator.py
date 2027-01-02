@@ -160,8 +160,9 @@ def check(apk):
             capture("panel-wide", landscape=True)
         finally:
             shell("wm", "size", "reset")
-            shell("wm", "user-rotation", "lock", "0")
-        exercise(APP, adb, shell, dump_window, form(), capture, quest=True)
+            # Use the short landscape viewport to check the source controls above the fold.
+            shell("wm", "user-rotation", "lock", "1")
+        exercise(APP, adb, shell, dump_window, form(landscape=True), capture, quest=True)
         if APP in adb("logcat", "-d", "-b", "crash"):
             raise RuntimeError("Quest panel crash in emulator log")
         shell("am", "force-stop", APP)

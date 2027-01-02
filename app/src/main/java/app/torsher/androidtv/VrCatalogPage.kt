@@ -121,7 +121,8 @@ internal fun VrCatalogPage(
 
     val title = stringResource(R.string.vr_catalog_title)
     BoxWithConstraints(Modifier.fillMaxSize().background(catalogBg).semantics { paneTitle = title }) {
-        val wide = maxWidth >= 740.dp
+        val compact = maxHeight < 460.dp
+        val wide = maxWidth >= 740.dp || (compact && maxWidth >= 620.dp)
         val inset = if (wide) 32.dp else 16.dp
         val poster = when {
             maxWidth >= 1000.dp -> 170.dp
@@ -129,7 +130,7 @@ internal fun VrCatalogPage(
             else -> 124.dp
         }
         Column(Modifier.fillMaxSize()) {
-            VrCatalogHeader(title, tab, wide, inset) { next ->
+            VrCatalogHeader(title, tab, wide, compact, inset) { next ->
                 tab = next
                 if (next == VrCatalogTab.Cinema) enteredCinema = true else enteredPanoramas = true
             }
@@ -140,7 +141,7 @@ internal fun VrCatalogPage(
                 LazyColumn(
                     Modifier.fillMaxWidth().weight(1f),
                     state = list,
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(top = if (compact) 4.dp else 12.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     if (viewerUnavailable) {
@@ -151,7 +152,7 @@ internal fun VrCatalogPage(
                         }
                     } else if (tab == VrCatalogTab.Cinema) {
                         cinemaRows(
-                            api, cinema, matched, wide, inset, poster, open, searchStereo,
+                            api, cinema, matched, wide, compact, inset, poster, open, searchStereo,
                             selectedMovie, focusHero, heroFocused = { focusHero = false },
                             choose = { id ->
                                 selectedMovie = id
@@ -161,7 +162,8 @@ internal fun VrCatalogPage(
                             retry = { movieAttempt++ },
                         )
                     } else {
-                        panoramaRows(api, panoramas, tab, wide, inset, openLibrary) { libraryAttempt++ }
+                        val width = if (compact) 176.dp else if (wide) 286.dp else 220.dp
+                        panoramaRows(api, panoramas, tab, width, inset, openLibrary) { libraryAttempt++ }
                     }
                 }
             }
@@ -190,12 +192,13 @@ private fun VrCatalogHeader(
     title: String,
     tab: VrCatalogTab,
     wide: Boolean,
+    compact: Boolean,
     inset: Dp,
     select: (VrCatalogTab) -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 10.dp)
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 4.dp else 10.dp)
     val heading: @Composable () -> Unit = {
-        Label(title, if (wide) 34 else 28, Modifier.semantics { heading() }, color = catalogText, bold = true)
+        Label(title, if (wide && !compact) 34 else 28, Modifier.semantics { heading() }, color = catalogText, bold = true)
     }
     if (wide) {
         Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -243,6 +246,7 @@ private fun LazyListScope.cinemaRows(
     shelf: VrCatalogShelf<VrCatalogMovie>,
     matched: Set<String>,
     wide: Boolean,
+    compact: Boolean,
     inset: Dp,
     poster: Dp,
     open: (String) -> Unit,
@@ -269,7 +273,7 @@ private fun LazyListScope.cinemaRows(
     }
     item("cinema-hero") {
         VrCinemaHero(
-            api, hero, hero.id in matched, wide, inset, focusHero, heroFocused, { open(hero.id) }, { searchStereo(hero.id) },
+            api, hero, hero.id in matched, wide, compact, inset, focusHero, heroFocused, { open(hero.id) }, { searchStereo(hero.id) },
         )
     }
     val found = shelf.items.filter { it.id in matched }
@@ -296,6 +300,7 @@ private fun VrCinemaHero(
     movie: VrCatalogMovie,
     matched: Boolean,
     wide: Boolean,
+    compact: Boolean,
     inset: Dp,
     focusHero: Boolean,
     heroFocused: () -> Unit,
@@ -312,8 +317,9 @@ private fun VrCinemaHero(
             heroFocused()
         }
     }
+    val minHeight = if (compact) 160.dp else if (wide) 336.dp else 284.dp
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = inset).defaultMinSize(minHeight = if (wide) 336.dp else 284.dp)
+        Modifier.fillMaxWidth().padding(horizontal = inset).defaultMinSize(minHeight = minHeight)
             .clip(shape).background(Brush.linearGradient(listOf(shade, Color(0xFF25424B))))
             .border(1.dp, catalogBorder, shape),
     ) {
@@ -327,10 +333,12 @@ private fun VrCinemaHero(
                 ),
             ),
         )
+        val padding = if (compact) PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+            else PaddingValues(start = if (wide) 34.dp else 18.dp, end = 18.dp, top = 40.dp, bottom = if (wide) 30.dp else 18.dp)
         Column(
             Modifier.align(Alignment.BottomStart).widthIn(max = 570.dp).fillMaxWidth()
-                .padding(start = if (wide) 34.dp else 18.dp, end = 18.dp, top = 40.dp, bottom = if (wide) 30.dp else 18.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+                .padding(padding),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 9.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 VrCatalogBadge(
@@ -339,10 +347,13 @@ private fun VrCinemaHero(
                 )
                 if (movie.year.isNotBlank()) Label(movie.year, 15, color = catalogMuted, lines = 1)
             }
-            Label(movie.title, if (wide) 46 else 32, Modifier.semantics { heading() }, color = catalogText, bold = true)
-            if (movie.overview.isNotBlank()) Label(movie.overview, 16, color = catalogMuted, lines = if (wide) 3 else 2)
+            Label(
+                movie.title, if (compact) 28 else if (wide) 46 else 32, Modifier.semantics { heading() },
+                color = catalogText, bold = true, lines = if (compact) 1 else 2,
+            )
+            if (!compact && movie.overview.isNotBlank()) Label(movie.overview, 16, color = catalogMuted, lines = if (wide) 3 else 2)
             FlowRow(
-                Modifier.padding(top = 6.dp),
+                Modifier.padding(top = if (compact) 0.dp else 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (movie.canSearch) VrCatalogAction(
@@ -418,7 +429,7 @@ private fun LazyListScope.panoramaRows(
     api: NativeCatalog,
     shelf: VrCatalogShelf<VrCatalogFile>,
     tab: VrCatalogTab,
-    wide: Boolean,
+    width: Dp,
     inset: Dp,
     openLibrary: (VrCatalogFile?) -> Unit,
     retry: () -> Unit,
@@ -453,7 +464,7 @@ private fun LazyListScope.panoramaRows(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(files, key = { it.id }) { file ->
-                    VrPanoramaCard(api, file, tab, if (wide) 286.dp else 220.dp) { openLibrary(file) }
+                    VrPanoramaCard(api, file, tab, width) { openLibrary(file) }
                 }
             }
         }

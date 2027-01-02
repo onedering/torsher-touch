@@ -1,7 +1,10 @@
 package app.torsher.androidtv
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONObject
@@ -69,6 +73,21 @@ class VrCatalogUiTest {
         compose.runOnIdle {
             assertEquals(listOf("search" to avatar, "open" to avatar, "search" to otherFilm, "search" to otherFilm), actions)
         }
+    }
+
+    @Test fun shortLandscapePanelShowsActionsAndPanoramasWithoutScrolling() {
+        var searched: String? = null
+        compose.setContent {
+            Box(Modifier.size(860.dp, 250.dp)) {
+                VrCatalogPage(api, emptySet(), {}, { searched = it }, {})
+            }
+        }
+        awaitText("Найти 3D-источники")
+        compose.onNodeWithText("О фильме").assertIsDisplayed()
+        compose.onNodeWithText("Найти 3D-источники").performClick()
+        compose.runOnIdle { assertEquals(avatar, searched) }
+        tab("VR180").performClick()
+        awaitText("Побережье VR180")
     }
 
     @Config(qualifiers = "ru-w412dp-h700dp-port")

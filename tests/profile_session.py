@@ -99,7 +99,7 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
 
-    def wait(label, *, scroll=False, forbidden=()):
+    def wait(label, *, scroll=False, forbidden=(), rotation=None):
         deadline = time.monotonic() + 25
         labels = {}
         while time.monotonic() < deadline:
@@ -107,6 +107,8 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
             if "dumped" not in dump_window(path).lower():
                 continue
             tree = ElementTree.fromstring(shell("cat", path))
+            if rotation is not None and tree.get("rotation") != rotation:
+                continue
             labels = {node.get(key): node for node in tree.iter("node") if node.get("package") == app
                       for key in ("text", "content-desc") if node.get(key)}
             if label in labels:
@@ -142,7 +144,7 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
             if quest:
                 tap(wait("3D & VR"))
                 wait("Find 3D Sources")
-                capture("quest-cinema")
+                capture("quest-cinema", landscape=True)
                 tap(wait("VR180"))
                 wait("Coast VR180 SBS", forbidden=("Dunes VR360",))
                 tap(wait("360°"))
@@ -151,9 +153,11 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
                 tap(wait("Find 3D Sources"))
                 if not server.stereo_ready.wait(15):
                     raise AssertionError("The Quest source preset did not isolate the stereo release")
-                capture("quest-sources")
+                capture("quest-sources", landscape=True)
                 shell("input", "keyevent", "KEYCODE_BACK")
                 wait("View 3D Sources")
+                shell("wm", "user-rotation", "lock", "0")
+                wait("View 3D Sources", rotation="0")
             tap(wait("Profile"))
             wait("Amber")
             if quest:

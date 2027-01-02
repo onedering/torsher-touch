@@ -142,7 +142,7 @@ private fun HomeTile(api: NativeCatalog, card: JSONObject, wide: Boolean, open: 
                      modifier: Modifier = Modifier) {
     val path = if (wide) card.picture("image","backdrop","poster") else card.picture("poster","image","backdrop")
     Column(modifier.width(if (wide) 218.dp else 136.dp)
-        .clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open(card.homeId()) }) {
+        .posterAction(RoundedCornerShape(12.dp)) { open(card.homeId()) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 16f/9 else 2f/3)
             .clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
             if (path.isNotBlank()) Art(api,path,Modifier.fillMaxSize())
@@ -194,7 +194,7 @@ private fun HeroHome(api: NativeCatalog, page: NativeCatalog.Home, card: JSONObj
                     val description=hero?.overview.orEmpty().ifBlank { card.fieldHome("overview") }
                     if (description.isNotEmpty()) Label(description,14,modifier = Modifier.padding(top=6.dp),lines = 2)
                     Label(stringResource(R.string.catalog_details),15,color = Palette.accentInk,bold = true,modifier = Modifier.padding(top=14.dp)
-                        .background(Palette.accentFill,RoundedCornerShape(24.dp)).padding(horizontal=26.dp,vertical=11.dp),lines = 1)
+                        .clip(RoundedCornerShape(24.dp)).actionFill(Palette.accentFill).padding(horizontal=26.dp,vertical=11.dp),lines = 1)
                 }
             }
         }

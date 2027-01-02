@@ -28,6 +28,7 @@ constexpr char kLogTag[] = "TouchVR";
 constexpr float kPanelDistance = 2.5f;
 constexpr float kPanelWidth = 3.2f;
 constexpr float kPanelAspect = 16.0f / 9.0f;
+constexpr float kOverlayViewFraction = 0.9f;
 constexpr float kMinScale = 0.65f;
 constexpr float kMaxScale = 1.45f;
 constexpr int32_t kWidth = 1920;
@@ -41,7 +42,7 @@ constexpr auto kPoseTracked =
     kPoseValid | XR_SPACE_LOCATION_POSITION_TRACKED_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
 
 constexpr float kPi = 3.14159265358979323846f;
-enum class Projection { Flat, Curved, HalfSphere, Sphere };
+enum class Projection { Flat = 0, Curved = 1, HalfSphere = 2, Sphere = 3, Fill = 4, Fit = 5 };
 
 struct Settings {
     Projection projection = Projection::Flat;
@@ -766,6 +767,43 @@ private:
         return {};
     }
 
+    std::optional<touchvr::ViewOutlines> projectViews(XrTime time, XrPosef screen) {
+        XrViewLocateInfo info{XR_TYPE_VIEW_LOCATE_INFO};
+        info.viewConfigurationType = kViewConfiguration;
+        info.displayTime = time;
+        info.space = localSpace;
+        XrViewState state{XR_TYPE_VIEW_STATE};
+        std::array<XrView, 2> views{};
+        for (auto& view : views) view.type = XR_TYPE_VIEW;
+        uint32_t count = 0;
+        check(xrLocateViews(session, &info, &state, views.size(), &count, views.data()), "xrLocateViews");
+        constexpr auto valid = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
+        if (count != views.size() || (state.viewStateFlags & valid) != valid) return {};
+
+        const auto worldToScreen = inverse(screen);
+        touchvr::ViewOutlines outlines{};
+        for (std::size_t eye = 0; eye < views.size(); ++eye) {
+            const auto view = compose(worldToScreen, views[eye].pose);
+            const auto fov = views[eye].fov;
+            const float left = std::tan(fov.angleLeft);
+            const float right = std::tan(fov.angleRight);
+            const float down = std::tan(fov.angleDown);
+            const float up = std::tan(fov.angleUp);
+            const std::array rays{XrVector3f{left, down, -1}, XrVector3f{right, down, -1},
+                                  XrVector3f{right, up, -1}, XrVector3f{left, up, -1}};
+            if (!(view.position.z > 0)) return {};
+            for (std::size_t corner = 0; corner < rays.size(); ++corner) {
+                const auto ray = rotate(view.orientation, rays[corner]);
+                if (!(ray.z < -0.0001f)) return {};
+                const auto point = view.position + ray * (-view.position.z / ray.z);
+                if (!(std::isfinite(point.x) && std::isfinite(point.y))) return {};
+                outlines[eye][corner] = {point.x, point.y};
+            }
+        }
+        if (!(touchvr::viewSize(outlines, kPanelAspect, touchvr::Framing::Fit).width > 0)) return {};
+        return outlines;
+    }
+
     void updatePanel(XrTime time, const Settings& configuration) {
         if (pendingOriginChange && time >= pendingOriginChange->changeTime) {
             clearInput();
@@ -783,9 +821,16 @@ private:
         const bool nextCurve = canCurve && configuration.projection == Projection::Curved;
         const bool nextPanorama = canPanorama && (configuration.projection == Projection::HalfSphere ||
                                                  configuration.projection == Projection::Sphere);
-        if (nextCurve != curved || nextPanorama != panorama) clearInput();
+        const bool nextViewFramed = configuration.projection == Projection::Fill ||
+                                    configuration.projection == Projection::Fit;
+        if (nextCurve != curved || nextPanorama != panorama || nextViewFramed != viewFramed) clearInput();
+        if (nextViewFramed != viewFramed) {
+            recenterPending = recenterPending || nextViewFramed;
+            viewOutlines.reset();
+        }
         curved = nextCurve;
         panorama = nextPanorama;
+        viewFramed = nextViewFramed;
         if (configuredScale != configuration.scale) {
             configuredScale = panelScale = configuration.scale;
             if (grab) grab->startScale = panelScale;
@@ -797,17 +842,39 @@ private:
         const auto right = cross(forward, {0, 1, 0});
         if (dot(right, right) > 0.01f) horizontalRight = normalize(right);
         if (recenterPending) {
+            const XrPosef centered{screenOrientation(forward, horizontalRight),
+                                   head->position + forward * kPanelDistance};
+            if (viewFramed) {
+                // Cache the optical footprint at placement so the screen stays fixed as the head moves.
+                const auto outlines = projectViews(time, centered);
+                if (!outlines) return;
+                viewOutlines = outlines;
+            }
             clearInput();
-            panel.orientation = screenOrientation(forward, horizontalRight);
-            panel.position = head->position + forward * kPanelDistance;
+            panel = centered;
             panelPlaced = true;
             recenterPending = false;
         }
     }
 
     XrExtent2Df panelSize() const {
-        const float width = kPanelWidth * panelScale;
+        float width = kPanelWidth * (viewFramed ? 1 : panelScale);
+        if (viewOutlines) {
+            const auto visible = touchvr::viewSize(*viewOutlines, kPanelAspect, touchvr::Framing::Fit);
+            width = std::min(width, visible.width * kOverlayViewFraction);
+        }
         return {width, width / kPanelAspect};
+    }
+
+    XrExtent2Df videoSize(const Settings& configuration, XrExtent2Df overlay, float aspect) const {
+        if (viewOutlines) {
+            const auto framing = configuration.projection == Projection::Fill ?
+                touchvr::Framing::Fill : touchvr::Framing::Fit;
+            const auto size = touchvr::viewSize(*viewOutlines, aspect, framing);
+            return {size.width, size.height};
+        }
+        const float width = std::min(overlay.width, overlay.height * aspect);
+        return {width, width / aspect};
     }
 
     float readFloat(XrAction action, XrPath hand) {
@@ -946,7 +1013,9 @@ private:
                 grab.reset();
             } else {
                 panel = compose(*device.grip, grab->relativePose);
-                if (!panorama) panelScale = std::clamp(panelScale * std::exp(device.scale * seconds), kMinScale, kMaxScale);
+                if (!panorama && !viewFramed) {
+                    panelScale = std::clamp(panelScale * std::exp(device.scale * seconds), kMinScale, kMaxScale);
+                }
             }
             return;
         }
@@ -1068,7 +1137,7 @@ private:
                     if (configuration.videoVisible) {
                         const int stereo = canStereo ? configuration.stereo : 0;
                         const float aspect = touchvr::eyeAspect(configuration.aspect, stereo, configuration.full);
-                        const float width = std::min(size.width, size.height * aspect);
+                        const auto videoExtent = videoSize(configuration, size, aspect);
                         for (int eye = 0; eye < (stereo ? 2 : 1); ++eye) {
                             const auto rect = touchvr::crop(configuration.width, configuration.height,
                                                             stereo, configuration.swap, eye);
@@ -1091,7 +1160,7 @@ private:
                                 push(sphere);
                             } else {
                                 auto video = quad(videoSwapchain, rect.width, rect.height, panel,
-                                                  {width, width / aspect}, 0);
+                                                  videoExtent, 0);
                                 video.eyeVisibility = visibility;
                                 video.subImage = image;
                                 screen(video);
@@ -1146,6 +1215,7 @@ private:
     bool canCurve = false;
     bool curved = false;
     bool panorama = false;
+    bool viewFramed = false;
     bool focused = false;
     bool running = false;
     bool hasStarted = false;
@@ -1181,6 +1251,7 @@ private:
     bool recenterPending = true;
     bool panelPlaced = false;
     XrPosef panel = kIdentity;
+    std::optional<touchvr::ViewOutlines> viewOutlines;
     XrVector3f horizontalRight{1, 0, 0};
     float panelScale = 1;
     float configuredScale = 1;
@@ -1233,7 +1304,8 @@ Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloa
         if (std::isfinite(scale) && scale > 0) settings.scale = std::clamp(scale, kMinScale, kMaxScale);
         settings.recenter = settings.recenter || recenter == JNI_TRUE;
         settings.videoVisible = videoVisible == JNI_TRUE;
-        settings.projection = static_cast<Projection>(std::clamp<int>(projection, 0, 3));
+        settings.projection = static_cast<Projection>(
+            std::clamp<int>(projection, 0, static_cast<int>(Projection::Fit)));
         settings.stereo = std::clamp<int>(stereo, 0, 2);
         settings.full = full == JNI_TRUE;
         settings.swap = swap == JNI_TRUE;

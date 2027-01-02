@@ -100,7 +100,8 @@ internal fun JSONObject.facts(extra: JSONObject?, resources: Resources): List<Pa
 
 @Composable
 private fun TitleButton(text: String, modifier: Modifier = Modifier, primary: Boolean = false, action: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(18.dp)).background(if (primary) Palette.accentFill else Palette.surface)
+    Box(modifier.clip(RoundedCornerShape(18.dp))
+        .then(if (primary) Modifier.actionFill(Palette.accentFill) else Modifier.background(Palette.surface))
         .clickable(role = Role.Button, onClick = action).heightIn(min = 48.dp)
         .padding(horizontal = ScreenInset, vertical = 10.dp), contentAlignment = Alignment.Center) {
         Label(text, 15, color = if (primary) Palette.accentInk else Palette.text, bold = true)

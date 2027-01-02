@@ -24,6 +24,28 @@ internal val VrProjection.nativeCode get() = when (this) {
     VrProjection.Curved -> 1
     VrProjection.HalfSphere -> 2
     VrProjection.Sphere -> 3
+    VrProjection.Fill -> 4
+    VrProjection.Fit -> 5
+}
+
+// A rectangular stereo pair can fill the view without being projected onto a sphere.
+internal fun VrFormat.forHeadset(): VrFormat =
+    if (projection == VrProjection.Flat && (stereo == VrStereo.SideBySide || stereo == VrStereo.TopBottom))
+        copy(projection = VrProjection.Fill)
+    else this
+
+internal class VrAutoEntry {
+    private var attempted = false
+
+    fun claim(format: VrFormat, foreground: Boolean): Boolean {
+        if (attempted || !foreground) return false
+        if (format.projection == VrProjection.Auto || format.projection == VrProjection.Flat ||
+            format.projection == VrProjection.Curved) return false
+        attempted = true
+        return true
+    }
+
+    fun opened() { attempted = true }
 }
 
 internal val VrStereo.nativeCode get() = when (this) {

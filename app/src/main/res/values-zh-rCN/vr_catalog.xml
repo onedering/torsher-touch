@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vr_catalog_title">3D 与 VR</string>
+  <string name="vr_catalog_cinema">3D 电影</string>
+  <string name="vr_catalog_180">VR180</string>
+  <string name="vr_catalog_360">360°</string>
+  <string name="vr_catalog_theatrical">曾以 3D 形式上映</string>
+  <string name="vr_catalog_animation">3D 动画电影</string>
+  <string name="vr_catalog_found">已找到 3D 片源的电影</string>
+  <string name="vr_catalog_released">曾以 3D 形式上映</string>
+  <string name="vr_catalog_matched">已找到 3D 片源</string>
+  <string name="vr_catalog_find_sources">查找 3D 片源</string>
+  <string name="vr_catalog_view_sources">查看 3D 片源</string>
+  <string name="vr_catalog_details">电影详情</string>
+  <string name="vr_catalog_movies_loading">正在加载 3D 电影…</string>
+  <string name="vr_catalog_movies_failed">无法加载 3D 电影合集。</string>
+  <string name="vr_catalog_movies_empty">当前档案没有可观看的 3D 合集影片。</string>
+  <string name="vr_catalog_movies_partial">部分电影未能加载。</string>
+  <string name="vr_catalog_viewer_failed">无法验证当前档案。请重试加载目录。</string>
+  <string name="vr_catalog_library_videos">媒体库中的视频</string>
+  <string name="vr_catalog_library_loading">正在媒体库中查找全景视频…</string>
+  <string name="vr_catalog_library_failed">未能检查媒体库中的所有视频。</string>
+  <string name="vr_catalog_empty_180">未找到 VR180 视频。请在媒体库的全景文件名中添加 VR180。</string>
+  <string name="vr_catalog_empty_360">未找到 360° 视频。请在媒体库的全景文件名中添加 VR360。</string>
+  <string name="vr_catalog_open_library">打开媒体库</string>
+</resources>

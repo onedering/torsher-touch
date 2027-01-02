@@ -2,6 +2,7 @@ package app.torsher.androidtv
 
 enum class TouchAction(val label: Int, val path: String? = null, val key: Int? = null) {
     Home(R.string.touch_home, "/"),
+    VrCatalog(R.string.vr_catalog_title),
     Search(R.string.touch_search, "/search"),
     Library(R.string.nav_library, "/library"),
     Mine(R.string.touch_mine, "/mine?section=watchlist"),

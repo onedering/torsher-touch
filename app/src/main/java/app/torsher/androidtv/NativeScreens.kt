@@ -78,6 +78,8 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
     private var refresh by mutableIntStateOf(0)
     private var resume by mutableIntStateOf(0)
     private var refreshPending = false
+    private var stereoMatches by mutableStateOf(emptySet<String>())
+    private var stereoRequest: String? = null
     internal val homeMix = HomeMix(api)
     val route get() = when(mode) {
         "all" -> "/"
@@ -99,6 +101,7 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
                         if (mode=="watchlist" || mode=="watched" || mode=="continue") key(refresh) {
                             NativeMine(api,mode,::open) { toWeb(route) }
                         }
+                        else if (mode=="vr") VrCatalogPage(api, stereoMatches, ::open, ::findStereo, toWeb)
                         else if (mode=="discover") key(refresh) { NativeDiscover(api,::open) { toWeb("/discover") } }
                         else NativeHome(api, mode, ::select, ::open, refresh, resume, homeMix) { toWeb(route) }
                       }
@@ -131,11 +134,31 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
 
     fun refreshOnReturn() { refreshPending = true }
 
+    private fun findStereo(id: String) {
+        if (!titleReady() || !id.matches(Regex("tmdb:movie:[0-9]{1,12}"))) return
+        stereoMatches = stereoMatches - id
+        stereoRequest = id
+        toWeb("/title/$id/sources?touchStereo=1")
+    }
+
+    fun collectStereoResult(web: android.webkit.WebView) {
+        val id = stereoRequest ?: return
+        val session = generation
+        stereoRequest = null
+        web.evaluateJavascript("window.touchVrMatch === ${org.json.JSONObject.quote(id)}") { found ->
+            if (generation == session && stereoRequest != id && found == "true") {
+                stereoMatches = stereoMatches + id
+            }
+        }
+    }
+
     fun refreshHomeOnResume() {
         if (active && stack.isEmpty() && homeScreenKey(mode) == "home") resume++
     }
 
     fun clear() {
+        stereoMatches = emptySet()
+        stereoRequest = null
         history.clear()
         active = false
         refreshPending = false

@@ -108,8 +108,8 @@ private fun PickResult(api: NativeCatalog, pick: DiscoveryPick, open: (String) -
     val kind = stringResource(if (pick.field("kind") == "movie") R.string.pick_movie else R.string.pick_series)
     val meta = listOf(pick.field("year"), kind,
         if (score.isNullOrBlank()) "" else "TMDB $score").filter(String::isNotBlank).joinToString(" · ")
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Palette.surface)
-        .clickable(role = Role.Button) { open(card.getString("id")) }) {
+    Box(Modifier.fillMaxSize().posterAction(RoundedCornerShape(20.dp)) { open(card.getString("id")) }
+        .background(Palette.surface)) {
         if (image.isNotBlank()) Art(api, image, Modifier.fillMaxSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to Color.Transparent, 0.48f to Color.Black.copy(alpha = .30f), 1f to Color(0xFA050608)
@@ -322,7 +322,7 @@ fun NativeDiscover(api: NativeCatalog, open: (String) -> Unit, fallback: () -> U
             }
             val buttonEnabled = blocked || ready
             Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp))
-                .background(if (buttonEnabled) Palette.accentFill else Palette.glass)
+                .then(if (buttonEnabled) Modifier.actionFill(Palette.accentFill) else Modifier.background(Palette.glass))
                 .clickable(enabled = buttonEnabled, role = Role.Button) {
                     if (blocked) { round++; retry++ } else next()
                 }.padding(12.dp), contentAlignment = Alignment.Center) {

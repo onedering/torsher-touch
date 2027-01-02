@@ -1,5 +1,6 @@
 #include "../app/src/vr/cpp/geometry.h"
 
+#include <array>
 #include <cassert>
 #include <cmath>
 
@@ -37,6 +38,35 @@ void testEyeAspect() {
     assert(touchvr::eyeAspect(aspect, 2, false) == aspect);
     assert(touchvr::eyeAspect(2 * aspect, 1, true) == aspect);
     assert(touchvr::eyeAspect(aspect / 2, 2, true) == aspect);
+}
+
+void expectSize(touchvr::ScreenSize actual, float width, float height) {
+    assert(std::abs(actual.width - width) < 1e-5f);
+    assert(std::abs(actual.height - height) < 1e-5f);
+}
+
+void testViewSize() {
+    using touchvr::Framing;
+    // The outer edges determine Fill and the edges shared by both eyes determine Fit.
+    constexpr std::array<touchvr::PlanePoint, 4> left{{
+        {-2.8f, -2.0f}, {1.6f, -2.0f}, {1.6f, 2.1f}, {-2.8f, 2.1f},
+    }};
+    constexpr std::array<touchvr::PlanePoint, 4> right{{
+        {-1.7f, -1.8f}, {2.7f, -1.8f}, {2.7f, 1.9f}, {-1.7f, 1.9f},
+    }};
+    constexpr touchvr::ViewOutlines eyes{left, right};
+    expectSize(touchvr::viewSize(eyes, touchvr::eyeAspect(4, 1, true), Framing::Fill), 8.4f, 4.2f);
+    expectSize(touchvr::viewSize(eyes, touchvr::eyeAspect(4, 1, true), Framing::Fit), 3.2f, 1.6f);
+    expectSize(touchvr::viewSize(eyes, 0.5f, Framing::Fill), 5.6f, 11.2f);
+    expectSize(touchvr::viewSize(eyes, 0.5f, Framing::Fit), 1.8f, 3.6f);
+
+    // A tilted view can clip the video corners even when its bounding box contains them.
+    constexpr std::array<touchvr::PlanePoint, 4> tilted{{{0, -2}, {2, 0}, {0, 2}, {-2, 0}}};
+    constexpr touchvr::ViewOutlines tiltedEyes{tilted, tilted};
+    expectSize(touchvr::viewSize(tiltedEyes, 2, Framing::Fill), 8, 4);
+    expectSize(touchvr::viewSize(tiltedEyes, 2, Framing::Fit), 8.0f / 3, 4.0f / 3);
+    expectSize(touchvr::viewSize({}, 2, Framing::Fit), 0, 0);
+    expectSize(touchvr::viewSize(eyes, 0, Framing::Fill), 0, 0);
 }
 
 void testCurve() {
@@ -95,5 +125,6 @@ void testCurve() {
 int main() {
     testCrop();
     testEyeAspect();
+    testViewSize();
     testCurve();
 }

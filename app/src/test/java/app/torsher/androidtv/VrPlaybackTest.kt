@@ -11,6 +11,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class VrPlaybackTest {
+    @Test fun immersiveAutoEntryIsOncePerFileAndWaitsForForeground() {
+        val stereo = detectVrFormat("movie.HSBS.mkv", -1, 1920, 1080).forHeadset()
+        assertEquals(VrProjection.Fill, stereo.projection)
+        assertEquals(VrStereo.SideBySide, stereo.stereo)
+        assertEquals(VrProjection.Flat, detectVrFormat("movie.3D.mkv", -1, 1920, 1080).forHeadset().projection)
+        val entry = VrAutoEntry()
+        assertFalse(entry.claim(stereo, false))
+        assertFalse(entry.claim(VrFormat(projection = VrProjection.Flat).resolve(stereo), true))
+        assertTrue(entry.claim(stereo, true))
+        assertFalse(entry.claim(stereo, true))
+        for (projection in listOf(VrProjection.Sphere, VrProjection.HalfSphere, VrProjection.Fit)) {
+            val source = VrFormat(projection = projection)
+            assertEquals(source, source.forHeadset())
+            assertTrue(VrAutoEntry().claim(source, true))
+            val manual = VrAutoEntry().apply { opened() }
+            assertFalse(manual.claim(source, true))
+        }
+        assertEquals(4, VrProjection.Fill.nativeCode)
+        assertEquals(5, VrProjection.Fit.nativeCode)
+    }
+
     @Test fun preferencesFollowTheFileAndNeverTheTransientPlayLink() {
         fun key(path: String, server: String = "https://server.invalid", account: String = "primary") =
             vrMediaKey(server, account, path)

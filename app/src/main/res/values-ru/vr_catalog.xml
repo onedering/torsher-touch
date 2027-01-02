@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vr_catalog_title">3D и VR</string>
+  <string name="vr_catalog_cinema">Кино 3D</string>
+  <string name="vr_catalog_180">VR180</string>
+  <string name="vr_catalog_360">360°</string>
+  <string name="vr_catalog_theatrical">Выходили в 3D</string>
+  <string name="vr_catalog_animation">Анимация в 3D</string>
+  <string name="vr_catalog_found">Фильмы с 3D-источниками</string>
+  <string name="vr_catalog_released">Выходил в 3D</string>
+  <string name="vr_catalog_matched">3D-источник найден</string>
+  <string name="vr_catalog_find_sources">Найти 3D-источники</string>
+  <string name="vr_catalog_view_sources">Открыть 3D-источники</string>
+  <string name="vr_catalog_details">О фильме</string>
+  <string name="vr_catalog_movies_loading">Загружаем фильмы 3D…</string>
+  <string name="vr_catalog_movies_failed">Не удалось загрузить подборку 3D.</string>
+  <string name="vr_catalog_movies_empty">В этом профиле нет доступных фильмов из подборки 3D.</string>
+  <string name="vr_catalog_movies_partial">Часть фильмов не загрузилась.</string>
+  <string name="vr_catalog_viewer_failed">Не удалось проверить активный профиль. Повтори загрузку каталога.</string>
+  <string name="vr_catalog_library_videos">Видео из библиотеки</string>
+  <string name="vr_catalog_library_loading">Ищем панорамы в библиотеке…</string>
+  <string name="vr_catalog_library_failed">Не удалось проверить все видео на наличие панорам.</string>
+  <string name="vr_catalog_empty_180">Видео VR180 не найдены. Добавь метку VR180 в имена панорамных файлов в библиотеке.</string>
+  <string name="vr_catalog_empty_360">Видео 360° не найдены. Добавь метку VR360 в имена панорамных файлов в библиотеке.</string>
+  <string name="vr_catalog_open_library">Открыть библиотеку</string>
+</resources>

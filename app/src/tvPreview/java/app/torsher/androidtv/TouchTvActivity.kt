@@ -177,6 +177,9 @@ class TouchTvActivity : ComponentActivity() {
             addView(shell, MATCH_PARENT, MATCH_PARENT)
         }
         setContentView(root)
+        LaunchMotion.process.install(this, root, restored = savedInstanceState != null) {
+            !playing && launcherKey == null
+        }
         onBackPressedDispatcher.addCallback(this, back)
 
         val webView = WebViewCompat.getCurrentWebViewPackage(this)?.versionName

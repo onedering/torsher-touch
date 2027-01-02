@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
@@ -413,7 +412,7 @@ private fun TvPickerAction(
         else -> Palette.text
     }
     Row(modifier.onFocusChanged { focused = it.isFocused }
-        .clip(shape).background(fill)
+        .clip(shape).then(if (primary) Modifier.actionFill(fill) else Modifier.background(fill))
         .border(if (focused) 2.dp else 1.dp,
             if (focused) Palette.focus else Color.White.copy(alpha = .18f), shape)
         .clickable(role = Role.Button, onClick = action)
@@ -613,7 +612,7 @@ internal fun TvAction(text: String, modifier: Modifier = Modifier, action: () ->
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(28.dp)
     Box(modifier.onFocusChanged { focused = it.isFocused }
-        .clip(shape).background(if (focused) Palette.accentFill else Palette.surface)
+        .clip(shape).then(if (focused) Modifier.actionFill(Palette.accentFill) else Modifier.background(Palette.surface))
         .border(if (focused) 3.dp else 1.dp, if (focused) Palette.focus else Palette.muted, shape)
         .clickable(role = Role.Button, onClick = action)
         .heightIn(min = 52.dp).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
@@ -653,9 +652,10 @@ internal fun TvShelf(
                 var focused by remember { mutableStateOf(false) }
                 LaunchedEffect(returning) { if (id == returning) requester.requestFocus() }
                 val width = discoveryWidth ?: if (wide) 200.dp else 120.dp
-                Column(Modifier.width(width).zIndex(if (focused) 1f else 0f).focusRequester(requester)
+                val interaction = remember { MutableInteractionSource() }
+                Column(Modifier.width(width).posterFeedback(interaction).focusRequester(requester)
                     .onFocusChanged { focused = it.isFocused }
-                    .clickable(role = Role.Button) { open(id) }) {
+                    .clickable(interactionSource = interaction, indication = null, role = Role.Button) { open(id) }) {
                     TvShelfArtwork(api, card, wide, focused, cinematic)
                     if (!cinematic) {
                         Label(card.homeName(), if (wide) 13 else 12, Modifier.padding(top = 8.dp),
@@ -685,10 +685,6 @@ private fun TvShelfArtwork(
 
     Box(
         Modifier.fillMaxWidth().aspectRatio(when { wide -> 16f / 9; cinematic -> 0.9f; else -> 2f / 3 })
-            .graphicsLayer {
-                scaleX = if (focused) 1.06f else 1f
-                scaleY = scaleX
-            }
             .drawBehind {
                 if (focused) {
                     val inset = 3.dp.toPx()

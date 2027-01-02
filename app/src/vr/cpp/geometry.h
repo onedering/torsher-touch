@@ -1,7 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 
 namespace touchvr {
 
@@ -28,6 +31,45 @@ inline float eyeAspect(float packedAspect, int stereo, bool full) {
     if (stereo == 1) return packedAspect / 2;
     if (stereo == 2) return packedAspect * 2;
     return packedAspect;
+}
+
+struct PlanePoint {
+    float x, y;
+};
+
+// Counterclockwise corners of each eye's view projected onto the screen plane.
+using ViewOutlines = std::array<std::array<PlanePoint, 4>, 2>;
+
+struct ScreenSize {
+    float width, height;
+};
+
+enum class Framing { Fill, Fit };
+
+inline ScreenSize viewSize(const ViewOutlines& eyes, float aspect, Framing framing) {
+    if (!(aspect > 0 && std::isfinite(aspect))) return {};
+
+    const bool fill = framing == Framing::Fill;
+    float halfHeight = fill ? 0 : std::numeric_limits<float>::max();
+    for (const auto& eye : eyes) {
+        for (std::size_t i = 0; i < eye.size(); ++i) {
+            const auto corner = eye[i];
+            if (fill) {
+                // Include every eye's corners in the same centered rectangle.
+                halfHeight = std::max({halfHeight, std::abs(corner.x) / aspect, std::abs(corner.y)});
+            } else {
+                // Keep all four rectangle corners inside each edge's inward half-plane.
+                const auto next = eye[(i + 1) % eye.size()];
+                const float dx = next.x - corner.x;
+                const float dy = next.y - corner.y;
+                const float margin = dy * corner.x - dx * corner.y;
+                const float extent = std::abs(dy) * aspect + std::abs(dx);
+                if (!(margin > 0 && extent > 0)) return {};
+                halfHeight = std::min(halfHeight, margin / extent);
+            }
+        }
+    }
+    return {2 * halfHeight * aspect, 2 * halfHeight};
 }
 
 // The cylinder is tangent at the screen center, with axis parallel to +Y.

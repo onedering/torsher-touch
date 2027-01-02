@@ -12,6 +12,10 @@ import java.lang.ref.WeakReference
 
 class QuestPanelActivity : MainActivity() {
     internal override val headset = QuestHeadset(this)
+    override fun onPostResume() {
+        super.onPostResume()
+        headset.tryAutoEntry()
+    }
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) headset.interaction()
         return super.dispatchTouchEvent(ev)
@@ -49,6 +53,8 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
     private var canPanorama by mutableStateOf(false)
     private var canCurve by mutableStateOf(false)
     private var manual = false
+    private var entry = VrAutoEntry()
+    private var resolvingFile = false
     private var shelf by mutableStateOf(false)
     private var active by mutableStateOf(false)
     private var immersive by mutableStateOf(false)
@@ -113,6 +119,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
 
     private fun enter() {
         if (presenting || !active) return
+        entry.opened()
         pending = WeakReference(this)
         try {
             panel.startActivity(Intent(panel, CinemaActivity::class.java))
@@ -180,6 +187,8 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
 
     override fun beginSource(web: android.webkit.WebView?, fileName: String) {
         generation++
+        entry = VrAutoEntry().also { if (presenting) it.opened() }
+        resolvingFile = web != null
         manual = false
         sourceView = web
         filename = fileName.takeLast(512)
@@ -207,7 +216,8 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
                (document.querySelector('.player .osd__file')?.textContent || '').trim().slice(-512)]"""
         ) { result ->
             if (current != generation || !active) return@evaluateJavascript
-            val info = runCatching { org.json.JSONArray(result) }.getOrNull() ?: return@evaluateJavascript
+            resolvingFile = false
+            val info = runCatching { org.json.JSONArray(result) }.getOrNull() ?: org.json.JSONArray()
             key = vrMediaKey(server, account, info.optString(0))
             if (manual) overrides.write(key, selected) else selected = overrides.read(key)
             val label = info.optString(1)
@@ -217,8 +227,15 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
     }
 
     private fun updateDetection() {
-        detected = detectVrFormat(filename, stereoMode, frameWidth, frameHeight, metadataProjection)
+        detected = detectVrFormat(filename, stereoMode, frameWidth, frameHeight, metadataProjection).forHeadset()
         configure()
+        tryAutoEntry()
+    }
+
+    fun tryAutoEntry() {
+        if (resolvingFile || !active || presenting || panel.isFinishing || panel.isDestroyed) return
+        val foreground = panel.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        if (entry.claim(selected.resolve(detected), foreground)) enter()
     }
 
     override fun frameVisible(visible: Boolean) { this.visible = visible; configure() }

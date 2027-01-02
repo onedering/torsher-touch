@@ -31,7 +31,15 @@ const directive = {
   mounted: button => registered.add(button),
   beforeUnmount: button => registered.delete(button),
 };
-app.__vue_app__ = { directive: name => name === 'focusable' ? directive : undefined };
+let afterNavigation;
+app.__vue_app__ = {
+  directive: name => name === 'focusable' ? directive : undefined,
+  config: { globalProperties: { $router: { afterEach: hook => { afterNavigation = hook; } } } },
+};
+function navigate(hash) {
+  history.pushState(null, '', hash);
+  afterNavigation();
+}
 function row(list, name, addon = false) {
   const button = document.createElement('button');
   const label = document.createElement('span');
@@ -64,7 +72,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     'Фильм [Горизонтальная стереопара]', 'Фильм.3Д.1080p', 'Фильм (стерео-пара)',
   ].map(title => row(list, title));
   const mono = [
-    'Film 1920x1080', 'Film 3840x2160 4K HDR', 'Film.1080p.WEB-DL',
+    'Film 1920x1080', 'Film 3840x2160 4K HDR', 'Film.1080p.WEB-DL', 'Film 360p',
     'Film.SBStudio.3DPrint', 'Film.OUniversal', 'L\\'amour ou la mort 1080p', 'LA VIE OU LA MORT 1080p',
     'Film 3D 2D edition 1080p', '2D Film 4K',
     'Фильм 2Д 1080p', 'Фильм звук стерео', 'Курс 3Дизайна',
@@ -75,6 +83,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
   chip.click();
   verify(chip.getAttribute('aria-pressed') === 'true', 'pressed state');
+  verify(window.touchVrMatch === undefined, 'ordinary screen does not report a match');
   for (const release of [...stereo, addon]) verify(visible(release), release.textContent);
   for (const release of mono) verify(!visible(release), release.textContent);
   let selected = false;
@@ -117,6 +126,57 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   verify(!registered.has(chip) && registered.has(secondChip), 'in-player picker and focus cleanup');
   verify(secondChip.getAttribute('aria-pressed') === 'false', 'new picker starts with all results');
   verify(mono.every(visible), 'detached stock rows restored');
+
+  navigate('#/title/old/sources?touchStereo=0');
+  await tick();
+  verify(secondChip.getAttribute('aria-pressed') === 'false', 'requires explicit preset value');
+  navigate('#/title/tmdb%3Amovie%3A42/sources?season=1&touchStereo=1');
+  const third = document.createElement('section');
+  third.className = 'sources';
+  third.innerHTML = '<div class="sources__controls"></div><div class="sources__list">' +
+    '<div class="sources__state--loading"></div></div>';
+  app.append(third);
+  await tick();
+  const thirdChip = third.querySelector('.tt-vr-stereo');
+  const thirdList = third.querySelector('.sources__list');
+  verify(thirdChip.getAttribute('aria-pressed') === 'true', 'async panel starts with preset enabled');
+  verify(secondChip.getAttribute('aria-pressed') === 'false', 'preset does not affect the player picker');
+  verify(window.touchVrMatch === undefined, 'loader does not report a match');
+  thirdList.firstChild.remove();
+  const resolution = row(thirdList, 'Feature 360p');
+  const flat = row(thirdList, 'Feature 2D OU');
+  await tick();
+  verify(!visible(resolution) && !visible(flat) && window.touchVrMatch === undefined, 'ordinary rows do not match');
+  const release = row(thirdList, 'Feature Full SBS');
+  await tick();
+  verify(visible(release) && window.touchVrMatch === 'tmdb:movie:42', 'matching row reports decoded ID');
+
+  thirdChip.click();
+  const anotherFlat = row(thirdList, 'Feature 1080p');
+  await tick();
+  verify(thirdChip.getAttribute('aria-pressed') === 'false' && visible(anotherFlat), 'manual override survives updates');
+  delete window.touchVrMatch;
+  window.touchVrPresetRefresh();
+  verify(thirdChip.getAttribute('aria-pressed') === 'true' && !visible(anotherFlat), 'same-hash re-search re-enables preset');
+  verify(window.touchVrMatch === 'tmdb:movie:42', 'same-hash re-search reports the current list');
+
+  navigate('#/title/another/sources?touchStereo=1');
+  verify(window.touchVrMatch === undefined && !visible(release), 'stale stereo row does not match the next request');
+  const replacement = row(thirdList, 'Another Feature.3D', true);
+  await tick();
+  verify(window.touchVrMatch === 'another' && visible(replacement), 'new result on reused panel reports next title');
+  thirdChip.click();
+  verify(thirdChip.getAttribute('aria-pressed') === 'false', 'second title can turn preset off');
+  navigate('#/title/another/files/123?touchStereo=1');
+  verify(window.touchVrMatch === 'another', 'match remains available on native return');
+  verify(thirdChip.getAttribute('aria-pressed') === 'false' && visible(anotherFlat), 'flag on another screen does not filter');
+  third.remove();
+  await tick();
+  location.hash = '#/title/another/sources?touchStereo=1';
+  app.append(third);
+  await tick();
+  verify(third.querySelector('.tt-vr-stereo').getAttribute('aria-pressed') === 'true', 're-entry resets the manual override');
+  verify(window.touchVrMatch === 'another', 'cached matching row can report for re-entered title');
   document.title = 'PASS';
 })().catch(error => { document.title = 'FAIL ' + error.message; });
 """

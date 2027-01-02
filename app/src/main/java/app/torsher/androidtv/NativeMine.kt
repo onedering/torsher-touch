@@ -54,8 +54,8 @@ private fun ResumeTile(api:NativeCatalog,row:JSONObject,open:(String)->Unit) {
             else -> null
         }
     ).joinToString(" · ")
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(Palette.surface)
-        .clickable(role=Role.Button) { open(id) }.padding(12.dp),
+    Row(Modifier.fillMaxWidth().posterAction(RoundedCornerShape(CardRadius)) { open(id) }
+        .background(Palette.surface).padding(12.dp),
         horizontalArrangement=Arrangement.spacedBy(14.dp), verticalAlignment=Alignment.CenterVertically) {
         Art(api,meta?.optString("poster").orEmpty(),Modifier.width(82.dp).aspectRatio(2f/3).clip(RoundedCornerShape(10.dp)))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {

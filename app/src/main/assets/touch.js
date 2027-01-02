@@ -185,6 +185,8 @@
     if (document.querySelector(overlay + ',.panel,.overview')) return false;
     const path = location.hash.slice(1).split('?')[0] || '/';
     if (title && title === path && document.querySelector('main.title')) return true;
+    if (title?.endsWith('/sources') && title === path.replace(/%3A/gi, ':') &&
+        document.querySelector('.sources .tt-vr-stereo')) return true;
     return path === '/' && !!document.querySelector('main.home');
   };
   let start;

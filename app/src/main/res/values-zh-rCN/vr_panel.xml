@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vr_projection_fill">填满视野</string>
+    <string name="vr_projection_fit">完整画面</string>
     <string name="vr_enter_cinema">影院</string>
     <string name="vr_exit_cinema">返回面板</string>
     <string name="vr_browse">浏览</string>

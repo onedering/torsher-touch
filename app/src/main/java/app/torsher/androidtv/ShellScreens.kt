@@ -389,7 +389,7 @@ internal fun ShellButton(
             .padding(top = if (topGap) 12.dp else 0.dp)
             .heightIn(min = 50.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(background)
+            .then(if (primary && enabled && !focused) Modifier.actionFill(background) else Modifier.background(background))
             .clickable(
                 interactionSource = interaction, indication = LocalIndication.current, enabled = enabled,
                 role = Role.Button, onClick = onClick,

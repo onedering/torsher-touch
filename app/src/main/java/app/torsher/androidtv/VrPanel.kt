@@ -60,6 +60,7 @@ private val vrTargetShape = RoundedCornerShape(16.dp)
 
 private val vrDestinations = listOf(
     TouchAction.Home to R.drawable.nav_home,
+    TouchAction.VrCatalog to R.drawable.nav_vr,
     TouchAction.Discover to R.drawable.nav_discover,
     TouchAction.Search to R.drawable.nav_search,
     TouchAction.Library to R.drawable.nav_library,
@@ -69,6 +70,7 @@ private val vrDestinations = listOf(
 @Composable
 internal fun VrPanel(route: String, onSelect: (TouchAction) -> Unit) {
     val selected = when (route.substringBefore('?').trimEnd('/')) {
+        "/vr" -> TouchAction.VrCatalog
         "/library", "/mine", "/home-video" -> TouchAction.Library
         else -> tabFor(route)
     }
@@ -78,10 +80,10 @@ internal fun VrPanel(route: String, onSelect: (TouchAction) -> Unit) {
         ).padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val wide = maxWidth >= 720.dp
-        val showLabels = maxWidth >= 396.dp
+        val wide = maxWidth >= 840.dp
+        val showLabels = maxWidth >= 468.dp
         val inset = if (maxWidth >= 372.dp) 12.dp else 2.dp
-        val scrollTabs = maxWidth < 320.dp
+        val scrollTabs = maxWidth < 336.dp
         Row(
             modifier = Modifier.padding(horizontal = inset).widthIn(max = 920.dp).fillMaxWidth()
                 .clip(vrPanelShape).background(vrSurface).border(1.dp, vrBorder, vrPanelShape)
@@ -200,7 +202,7 @@ internal fun VrCinemaControls(
                     if (showFormat) {
                         VrFormatControls(format, detected, effective, canStereo, canPanorama, canCurve, onFormat)
                     } else {
-                        if (effective.projection != VrProjection.HalfSphere && effective.projection != VrProjection.Sphere) {
+                        if (effective.projection == VrProjection.Flat || effective.projection == VrProjection.Curved) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().clip(vrTargetShape).background(vrControlSurface),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -235,6 +237,8 @@ internal fun VrCinemaControls(
 private val VrProjection.label: Int get() = when (this) {
     VrProjection.Auto -> R.string.vr_format_auto
     VrProjection.Flat -> R.string.vr_projection_flat
+    VrProjection.Fill -> R.string.vr_projection_fill
+    VrProjection.Fit -> R.string.vr_projection_fit
     VrProjection.Curved -> R.string.vr_projection_curved
     VrProjection.HalfSphere -> R.string.vr_projection_180
     VrProjection.Sphere -> R.string.vr_projection_360
@@ -429,5 +433,7 @@ private fun Modifier.vrTarget(
         selected -> Color(0xFF675333)
         else -> Color.Transparent
     }
-    return clip(vrTargetShape).background(fill).border(1.dp, stroke, vrTargetShape)
+    return clip(vrTargetShape)
+        .then(if (primary) Modifier.actionFill(fill) else Modifier.background(fill))
+        .border(1.dp, stroke, vrTargetShape)
 }

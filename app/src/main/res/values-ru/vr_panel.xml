@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vr_projection_fill">На весь обзор</string>
+    <string name="vr_projection_fit">Весь кадр</string>
     <string name="vr_enter_cinema">Кинотеатр</string>
     <string name="vr_exit_cinema">Вернуться в панель</string>
     <string name="vr_browse">Обзор</string>

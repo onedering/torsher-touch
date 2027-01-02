@@ -3,7 +3,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
-from threading import Thread
+from threading import Event, Thread
 import time
 from xml.etree import ElementTree
 
@@ -32,6 +32,20 @@ if (!window.torsherBridge) {
         app.innerHTML = '<main class="home"><nav class="rail"><i class="rail__avatar"></i>' +
           '<span class="rail__label"></span></nav></main>';
         document.querySelector('.rail__label').textContent = current;
+        window.addEventListener("hashchange", () => {
+            if (decodeURIComponent(location.hash) !== '#/title/tmdb:movie:19995/sources?touchStereo=1') return;
+            app.innerHTML = '<main class="sources"><div class="sources__controls"><button class="chip">Quality</button></div>' +
+                '<div class="sources__list"><button class="source" id="flat"><span class="source__name">Film 2D</span></button>' +
+                '<button class="source" id="stereo"><span class="source__name">Film HSBS</span></button></div></main>';
+            const check = () => {
+                if (window.touchVrMatch === 'tmdb:movie:19995' &&
+                    getComputedStyle(document.getElementById('flat')).display === 'none' &&
+                    getComputedStyle(document.getElementById('stereo')).display !== 'none') {
+                    fetch('/fixture/stereo-ready');
+                } else if (document.querySelector('.sources')) setTimeout(check, 100);
+            };
+            check();
+        });
     }
     window.torsherBridge.postMessage(JSON.stringify({type:'ready'}));
 }
@@ -46,6 +60,9 @@ class Fixture(BaseHTTPRequestHandler):
         path = self.path.partition("?")[0]
         if path == "/":
             content_type, body = "text/html", PAGE
+        elif path == "/fixture/stereo-ready":
+            self.server.stereo_ready.set()
+            content_type, body = "text/plain", "ok"
         else:
             cookie = SimpleCookie(self.headers.get("Cookie", ""))
             viewer = cookie["viewer"].value if "viewer" in cookie else "Amber"
@@ -56,6 +73,13 @@ class Fixture(BaseHTTPRequestHandler):
                 "/api/health": {"status": "ok"},
                 "/api/profiles": {"selected": True, "currentId": viewer, "items": [{"id": viewer, "name": viewer}]},
                 "/api/home": {"rows": []},
+                "/api/catalog/titles/tmdb:movie:19995": {
+                    "id": "tmdb:movie:19995", "kind": "movie", "title": "Skyline", "year": 2009,
+                },
+                "/api/library/home/videos": {"items": [
+                    {"id": "coast", "name": "Coast VR180 SBS"},
+                    {"id": "dunes", "name": "Dunes VR360"},
+                ]},
             }
             if path not in data:
                 self.send_error(404)
@@ -104,6 +128,7 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
         shell("input", "keyevent", "KEYCODE_BACK")
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+        server.stereo_ready = Event()
         remote = f"tcp:{server.server_port}"
         adb("reverse", "--no-rebind", remote, remote)
         Thread(target=server.serve_forever, daemon=True).start()
@@ -114,6 +139,21 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
             shell("input", "text", f"127.0.0.1:{server.server_port}")
             shell("input", "keyevent", "KEYCODE_ENTER")
             wait("Movies")
+            if quest:
+                tap(wait("3D & VR"))
+                wait("Find 3D Sources")
+                capture("quest-cinema")
+                tap(wait("VR180"))
+                wait("Coast VR180 SBS", forbidden=("Dunes VR360",))
+                tap(wait("360°"))
+                wait("Dunes VR360", forbidden=("Coast VR180 SBS",))
+                tap(wait("3D Movies"))
+                tap(wait("Find 3D Sources"))
+                if not server.stereo_ready.wait(15):
+                    raise AssertionError("The Quest source preset did not isolate the stereo release")
+                capture("quest-sources")
+                shell("input", "keyevent", "KEYCODE_BACK")
+                wait("View 3D Sources")
             tap(wait("Profile"))
             wait("Amber")
             if quest:

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vr_catalog_title">3D &amp; VR</string>
+  <string name="vr_catalog_cinema">3D Movies</string>
+  <string name="vr_catalog_180">VR180</string>
+  <string name="vr_catalog_360">360°</string>
+  <string name="vr_catalog_theatrical">Released in 3D</string>
+  <string name="vr_catalog_animation">Animated Films in 3D</string>
+  <string name="vr_catalog_found">Movies with 3D Sources</string>
+  <string name="vr_catalog_released">3D theatrical release</string>
+  <string name="vr_catalog_matched">3D source found</string>
+  <string name="vr_catalog_find_sources">Find 3D Sources</string>
+  <string name="vr_catalog_view_sources">View 3D Sources</string>
+  <string name="vr_catalog_details">Film Details</string>
+  <string name="vr_catalog_movies_loading">Loading 3D movies…</string>
+  <string name="vr_catalog_movies_failed">Couldn’t load the 3D collection.</string>
+  <string name="vr_catalog_movies_empty">This profile has no titles from the 3D collection.</string>
+  <string name="vr_catalog_movies_partial">Some films couldn’t be loaded.</string>
+  <string name="vr_catalog_viewer_failed">Couldn’t verify the active profile. Retry to load its catalog.</string>
+  <string name="vr_catalog_library_videos">Videos from Your Library</string>
+  <string name="vr_catalog_library_loading">Checking your library for panoramic videos…</string>
+  <string name="vr_catalog_library_failed">Couldn’t check your entire library for panoramic videos.</string>
+  <string name="vr_catalog_empty_180">No VR180 videos found. Add VR180 to the names of panoramic files in your library.</string>
+  <string name="vr_catalog_empty_360">No 360° videos found. Add VR360 to the names of panoramic files in your library.</string>
+  <string name="vr_catalog_open_library">Open Library</string>
+</resources>

@@ -6,7 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import kotlin.math.sqrt
 
 internal enum class VrProjection(val storageKey: String) {
-    Auto("auto"), Flat("flat"), Curved("curved"), HalfSphere("180"), Sphere("360"),
+    Auto("auto"), Flat("flat"), Fill("fill"), Fit("fit"), Curved("curved"), HalfSphere("180"), Sphere("360"),
 }
 
 internal enum class VrStereo(val storageKey: String) {

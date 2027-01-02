@@ -56,7 +56,7 @@ internal fun CinemaShelf(api: NativeCatalog, close: () -> Unit, open: (String) -
             rows.orEmpty().forEach { section ->
                 item { Label(section.label, 19, Modifier.padding(vertical = 12.dp), Color.White, true) }
                 items(section.cards) { card ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(role = Role.Button) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).posterAction(RoundedCornerShape(8.dp)) {
                         choice = card
                     }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         val art = listOf("backdrop","image","poster").map { card.optString(it) }

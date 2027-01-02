@@ -55,7 +55,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     // A hidden WebView can still hold a frame from the last title. Don't reveal it during navigation.
-    private fun openTitle(opened: Showcase, target: String) {
+    private fun openTitle(opened: Showcase, target: String, stereo: Boolean = false) {
         val view = opened.view
         val ticket = ++transition
         stage?.prepareTitle()
@@ -65,7 +65,9 @@ open class MainActivity : ComponentActivity() {
             opened.deferImages(false)
             stage?.showTitle()
         }
-        val check = "location.hash.slice(1).split('?')[0].replace(/%3A/gi,':') === $target && " +
+        val check = if (stereo)
+            "location.hash.slice(1).replace(/%3A/gi,':') === $target && !!document.querySelector('.sources')"
+        else "location.hash.slice(1).split('?')[0].replace(/%3A/gi,':') === $target && " +
             "!!document.querySelector('main.title')"
         fun waitForPage(frame: Int) {
             if (ticket != transition || showcase !== opened) return
@@ -91,7 +93,16 @@ open class MainActivity : ComponentActivity() {
                 } else view.postDelayed({ waitForPage(frame) }, 100)
             }
         }
-        view.evaluateJavascript("window.touchNavigate($target)") { waitForPage(0) }
+        val navigate = if (stereo) """
+            (() => {
+                delete window.touchVrMatch;
+                const same = location.hash.slice(1).replace(/%3A/gi,':') === $target;
+                window.touchNavigate($target).then(() => {
+                    if (same) window.touchVrPresetRefresh?.();
+                });
+            })()
+        """ else "window.touchNavigate($target)"
+        view.evaluateJavascript(navigate) { waitForPage(0) }
         view.postDelayed({
             if (ticket == transition && showcase === opened) {
                 android.util.Log.w("TouchNavigation", "Title transition timed out")
@@ -114,6 +125,7 @@ open class MainActivity : ComponentActivity() {
         returnToNative = false
         webHomeRequested = false
         webTitleRoot = null
+        if (headset != null) pages.collectStereoResult(opened.view)
         pages.activate(next, fromProfile)
         pages.view.visibility = View.VISIBLE
         opened.deferImages(true)
@@ -132,7 +144,9 @@ open class MainActivity : ComponentActivity() {
         autoNative = false
         returnToNative = true
         webHomeRequested = path == "/"
-        webTitleRoot = path.takeIf { it.startsWith("/title/") && !it.substringAfter("/title/").contains('/') && '?' !in it }
+        val stereo = headset != null && path.endsWith("/sources?touchStereo=1")
+        webTitleRoot = if (stereo) path.substringBefore('?') else
+            path.takeIf { it.startsWith("/title/") && !it.substringAfter("/title/").contains('/') && '?' !in it }
         if (webTitleRoot == null) {
             hideNative()
             opened.deferImages(false)
@@ -143,7 +157,7 @@ open class MainActivity : ComponentActivity() {
         } else {
             if (path.startsWith("/mine?")) mineRoute=path
             val target = org.json.JSONObject.quote(path)
-            if (webTitleRoot != null) openTitle(opened, target)
+            if (webTitleRoot != null) openTitle(opened, target, stereo)
             else opened.view.evaluateJavascript("window.touchNavigate($target)", null)
         }
     }
@@ -368,7 +382,7 @@ open class MainActivity : ComponentActivity() {
         if (admin != null) hideAdmin()
         if (profilePage != null && action != TouchAction.Stock) hideProfile()
         if (picking) closePicker()
-        if (action.path != null || action == TouchAction.Profile || action == TouchAction.Discover) {
+        if (action.path != null || action == TouchAction.Profile || action == TouchAction.Discover || action == TouchAction.VrCatalog) {
             androidx.core.view.WindowCompat.getInsetsController(window, opened.view)
                 .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
             opened.view.evaluateJavascript("document.activeElement && document.activeElement.blur()", null)
@@ -376,6 +390,7 @@ open class MainActivity : ComponentActivity() {
         if (action.key == null && action != TouchAction.Pip && !playing) {
             val mode = when (action) {
                 TouchAction.Home -> "all"
+                TouchAction.VrCatalog -> if (headset != null) "vr" else null
                 TouchAction.Discover -> "discover"
                 TouchAction.Search -> "search"
                 TouchAction.Library -> "library"
@@ -520,6 +535,7 @@ open class MainActivity : ComponentActivity() {
             addView(controlsLayer, MATCH_PARENT, MATCH_PARENT)
         }
         setContentView(root)
+        LaunchMotion.process.install(this, root, restored = savedInstanceState != null) { !playing }
         applyTheme()
         onBackPressedDispatcher.addCallback(this, back)
 

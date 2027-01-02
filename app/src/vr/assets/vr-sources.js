@@ -36,7 +36,41 @@
   ].join('\n');
   document.head.append(style);
 
+  const rowsSelector = '.source, .sources__addon';
   const panels = new Map();
+  let routeHash;
+  let presetId = null;
+  let presetEnabled = false;
+  let reportedMatch = false;
+  let staleRows = new WeakMap();
+
+  function stereoTitle(hash) {
+    const route = /^#\/title\/([^/?#]+)\/sources\?([^#]*)(?:#.*)?$/.exec(hash);
+    if (!route || new URLSearchParams(route[2]).get('touchStereo') !== '1') return null;
+    try {
+      return decodeURIComponent(route[1]);
+    } catch {
+      return null;
+    }
+  }
+
+  function syncPreset() {
+    const hash = location.hash;
+    if (hash === routeHash) return;
+    routeHash = hash;
+    presetId = stereoTitle(hash);
+    presetEnabled = presetId !== null;
+    if (!presetEnabled) return;
+
+    delete window.touchVrMatch;
+    reportedMatch = false;
+    staleRows = new WeakMap();
+    // Vue can change the route before it replaces the previous source list.
+    for (const { rows } of panels.values()) {
+      for (const [row, name] of rows) staleRows.set(row, name);
+    }
+  }
+
   // The storefront's remote can dispatch a click to a previously focused row.
   // A row hidden by this filter should never start playback.
   app.addEventListener('click', event => {
@@ -49,14 +83,21 @@
   function apply(state) {
     const active = state.button.getAttribute('aria-pressed') === 'true';
     const { list, status } = state;
+    const rows = new Map();
     let hasMatch = false;
-    const candidates = active ? '.source, .sources__addon' : '[data-tt-vr-excluded]';
-    for (const row of list.querySelectorAll(candidates)) {
+    for (const row of list.querySelectorAll(rowsSelector)) {
       const name = row.querySelector('.source__name, .sources__addon-name')?.textContent ?? '';
-      const match = active && isStereo(name);
+      rows.set(row, name);
+      const current = !state.preset || staleRows.get(row) !== name;
+      const match = active && current && isStereo(name);
       hasMatch ||= match;
       row.toggleAttribute('data-tt-vr-excluded', active && !match);
+      if (state.preset && match && !reportedMatch) {
+        window.touchVrMatch = presetId;
+        reportedMatch = true;
+      }
     }
+    state.rows = rows;
     const message = active && !hasMatch && !list.querySelector('.sources__state--loading')
       ? ttText.vr_sources_stereo_empty : '';
     if (status.textContent !== message) status.textContent = message;
@@ -77,16 +118,22 @@
     status.className = 'tt-vr-stereo-message';
     status.setAttribute('role', 'status');
     controls.after(status);
-    const state = { button, list, status, focusable };
+    const state = { button, list, status, focusable, preset: false, rows: new Map() };
     button.onclick = () => {
       const active = button.getAttribute('aria-pressed') === 'true';
-      button.setAttribute('aria-pressed', String(!active));
-      apply(state);
+      if (state.preset) {
+        presetEnabled = !active;
+        refresh();
+      } else {
+        button.setAttribute('aria-pressed', String(!active));
+        apply(state);
+      }
     };
     return state;
   }
 
   function refresh() {
+    syncPreset();
     for (const [panel, state] of panels) {
       if (app.contains(panel) && panel.contains(state.button) && panel.contains(state.list)) continue;
       state.focusable?.beforeUnmount?.(state.button);
@@ -98,18 +145,33 @@
       panels.delete(panel);
     }
     for (const panel of app.querySelectorAll('.sources')) {
+      const preset = presetId !== null && !panel.classList.contains('player__sources');
       let state = panels.get(panel);
       if (!state) {
         const controls = panel.querySelector('.sources__controls');
         const list = panel.querySelector('.sources__list');
-        if (!controls || !list || (!controls.querySelector('.chip') && !list.querySelector('.sources__addon'))) continue;
+        if (!controls || !list || (!preset && !controls.querySelector('.chip') && !list.querySelector('.sources__addon'))) continue;
         state = add(controls, list);
         panels.set(panel, state);
       }
+      if (preset || state.preset) state.button.setAttribute('aria-pressed', String(preset && presetEnabled));
+      state.preset = preset;
       apply(state);
     }
   }
 
+  window.touchVrPresetRefresh = () => {
+    syncPreset();
+    if (presetId === null) return;
+    delete window.touchVrMatch;
+    reportedMatch = false;
+    presetEnabled = true;
+    refresh();
+  };
+  window.addEventListener('hashchange', refresh);
+  app.__vue_app__?.config?.globalProperties?.$router?.afterEach?.((_to, _from, failure) => {
+    if (!failure) refresh();
+  });
   new MutationObserver(records => {
     if (records.some(({ target, addedNodes, removedNodes }) => {
       const element = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;

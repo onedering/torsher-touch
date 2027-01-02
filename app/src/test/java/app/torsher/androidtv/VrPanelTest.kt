@@ -49,6 +49,12 @@ class VrPanelTest {
             route.value = "/profile"
         }
         compose.onNodeWithText("Profile").assertIsSelected()
+        compose.onNodeWithText("3D & VR").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(TouchAction.VrCatalog, selections.last())
+            route.value = "/vr"
+        }
+        compose.onNodeWithText("3D & VR").assertIsSelected()
     }
 
     @Config(qualifiers = "ru-w412dp-h700dp")
@@ -136,6 +142,8 @@ class VrPanelTest {
         compose.onNodeWithText("Swap left and right eyes").performScrollTo().assertIsOn().performClick()
         compose.onNodeWithText("Swap left and right eyes").assertIsOff()
 
+        compose.onNodeWithText("Fill view").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Fit frame").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("Curved screen").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("360° panorama").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("Over/under (OU)").performScrollTo().performClick().assertIsSelected()

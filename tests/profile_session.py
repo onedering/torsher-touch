@@ -136,9 +136,15 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             tap(field)
+            # Let the IME finish resizing the window before sending key events.
+            # A single adb text burst during resize can move the decimal point.
+            wait("Server address")
             if not quest:
                 shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len("bad address")))
-            shell("input", "text", f"127.0.0.1:{server.server_port}")
+            address = f"127.0.0.1:{server.server_port}"
+            for character in address:
+                shell("input", "text", character)
+            wait(address)
             shell("input", "keyevent", "KEYCODE_ENTER")
             wait("Movies")
             if quest:

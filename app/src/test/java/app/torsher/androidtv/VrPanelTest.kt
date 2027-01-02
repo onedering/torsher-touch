@@ -79,6 +79,23 @@ class VrPanelTest {
         compose.runOnIdle { assertEquals(TouchAction.Profile, selected) }
     }
 
+    @Test fun playerOrientationCanBeRecoveredOutsideTheImmersiveView() {
+        val supported = mutableStateOf(false)
+        val enabled = mutableStateOf(true)
+        compose.setContent {
+            VrCinemaControls(
+                immersive = false, scalePercent = 100, canShrink = true, canEnlarge = true,
+                onEnter = {}, onShrink = {}, onEnlarge = {}, onRecenter = {}, onBrowse = {}, onExit = {},
+                canFlip = supported.value, surfaceFlip = enabled.value, onSurfaceFlip = { enabled.value = !enabled.value },
+            )
+        }
+        compose.onNodeWithText("Flip VR player vertically · On").assertDoesNotExist()
+        compose.runOnIdle { supported.value = true }
+        compose.onNodeWithText("Flip VR player vertically · On").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Flip VR player vertically · Off").assertIsDisplayed()
+        compose.onNodeWithText("Cinema").assertIsDisplayed()
+    }
+
     @Test fun cinemaControlsSwitchModeAndDelegateTheActiveCommands() {
         val immersive = mutableStateOf(false)
         val scale = mutableIntStateOf(100)

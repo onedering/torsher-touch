@@ -37,4 +37,5 @@
     <string name="vr_orientation_normal">原始方向</string>
     <string name="vr_orientation_flip">垂直翻转</string>
     <string name="vr_orientation_rotate">旋转 180°</string>
+    <string name="vr_surface_flip">垂直翻转 VR 播放器 · %1$s</string>
 </resources>

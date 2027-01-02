@@ -37,4 +37,5 @@
     <string name="vr_orientation_normal">Original</string>
     <string name="vr_orientation_flip">Flip vertically</string>
     <string name="vr_orientation_rotate">Rotate 180°</string>
+    <string name="vr_surface_flip">Flip VR player vertically · %1$s</string>
 </resources>

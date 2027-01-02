@@ -79,6 +79,10 @@ internal fun vrMediaKey(server: String, account: String, route: String): String?
 internal class VrOverrides(context: Context) {
     private val prefs = context.getSharedPreferences("vr-format", Context.MODE_PRIVATE)
 
+    // The device compositor is shared across servers. Video format overrides below are per file.
+    fun surfaceFlip(default: Boolean) = prefs.getBoolean("surface-y", default)
+    fun setSurfaceFlip(enabled: Boolean) = prefs.edit { putBoolean("surface-y", enabled) }
+
     fun read(id: String?) = VrFormat.decode(id?.let { prefs.getString(it, null) })
 
     fun write(id: String?, format: VrFormat) {

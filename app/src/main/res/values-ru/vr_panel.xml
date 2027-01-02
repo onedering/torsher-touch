@@ -37,4 +37,5 @@
     <string name="vr_orientation_normal">Исходная</string>
     <string name="vr_orientation_flip">Отразить по вертикали</string>
     <string name="vr_orientation_rotate">Повернуть на 180°</string>
+    <string name="vr_surface_flip">Переворот VR по вертикали · %1$s</string>
 </resources>

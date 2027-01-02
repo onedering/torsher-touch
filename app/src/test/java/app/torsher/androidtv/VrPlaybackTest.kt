@@ -71,6 +71,17 @@ class VrPlaybackTest {
         assertEquals(VrFormat(), preferences.read(id))
     }
 
+    @Test fun deviceOriginOverrideSurvivesFileReset() {
+        val prefs = VrOverrides(ApplicationProvider.getApplicationContext())
+        assertTrue(prefs.surfaceFlip(true))
+        assertFalse(prefs.surfaceFlip(false))
+        prefs.setSurfaceFlip(false)
+        prefs.write("test-item", VrFormat(orientation = VrOrientation.FlipY))
+        assertEquals(VrOrientation.FlipY, prefs.read("test-item").orientation)
+        prefs.write("test-item", VrFormat())
+        assertFalse(VrOverrides(ApplicationProvider.getApplicationContext()).surfaceFlip(true))
+    }
+
     @Test fun flippingTheImageNeverSwapsEyesOrChangesPacking() {
         val stereo = detectVrFormat("Film.H264FullSBS3D.mkv", -1, 3840, 1080).forHeadset()
         val flip = VrFormat(orientation = VrOrientation.FlipY).resolve(stereo)

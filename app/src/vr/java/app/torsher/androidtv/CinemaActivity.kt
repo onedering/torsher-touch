@@ -128,16 +128,16 @@ class CinemaActivity : ComponentActivity() {
 
     internal fun adjust(
         aspect: Float, size: Float, recenter: Boolean, visible: Boolean,
-        format: VrFormat, width: Int, height: Int, browsing: Boolean,
+        format: VrFormat, width: Int, height: Int, browsing: Boolean, surfaceFlip: Boolean,
     ) {
         if (!closing) session?.configure(
             aspect, size, recenter, visible, format.projection.nativeCode, format.stereo.nativeCode,
-            format.packing == VrPacking.Full, format.swapEyes, width, height, browsing, format.orientation.nativeCode,
+            format.packing == VrPacking.Full, format.swapEyes, width, height, browsing, format.orientation.nativeCode, surfaceFlip,
         )
     }
 
-    internal fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean, flip: Boolean) {
-        owner?.capabilities(stereo, panorama, curve, flip)
+    internal fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean, flip: Boolean, defaultFlip: Boolean) {
+        owner?.capabilities(stereo, panorama, curve, flip, defaultFlip)
     }
 
     internal fun surfaces(video: Surface?, ui: Surface?) {
@@ -209,11 +209,11 @@ internal class VrSession(private val cinema: CinemaActivity) {
     external fun configure(
         aspect: Float, size: Float, recenter: Boolean, videoVisible: Boolean,
         projection: Int, stereo: Int, full: Boolean, swap: Boolean, width: Int, height: Int, browsing: Boolean,
-        orientation: Int,
+        orientation: Int, surfaceFlip: Boolean,
     )
 
-    fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean, flip: Boolean) =
-        cinema.runOnUiThread { cinema.capabilities(stereo, panorama, curve, flip) }
+    fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean, flip: Boolean, defaultFlip: Boolean) =
+        cinema.runOnUiThread { cinema.capabilities(stereo, panorama, curve, flip, defaultFlip) }
 
     fun surfaces(video: Surface?, ui: Surface?) {
         val swap = FutureTask<Unit> { cinema.surfaces(video, ui) }

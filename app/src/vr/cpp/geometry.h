@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 namespace touchvr {
 
@@ -24,8 +25,13 @@ inline ImageSize imageSize(ImageSize decoded, uint32_t reportedWidth, uint32_t r
     return {static_cast<int>(reportedWidth), static_cast<int>(reportedHeight)};
 }
 
+inline bool questSurfaceFlip(std::string_view runtime, std::string_view system) {
+    return runtime.find("Oculus") == 0 || runtime.find("Meta Quest") == 0 ||
+           system.find("Quest") != std::string_view::npos;
+}
+
 // Stereo order is left/right for side-by-side and top/bottom for over-under.
-inline Crop crop(ImageSize image, int stereo, bool swap, int eye) {
+inline Crop crop(ImageSize image, int stereo, bool swap, int eye, bool flipY = false) {
     const auto [width, height] = image;
     const bool second = (eye == 1) != swap;
     if (stereo == 1) {
@@ -34,7 +40,10 @@ inline Crop crop(ImageSize image, int stereo, bool swap, int eye) {
     }
     if (stereo == 2) {
         const int half = height / 2;
-        return second ? Crop{0, half, width, height - half} : Crop{0, 0, width, half};
+        auto rect = second ? Crop{0, half, width, height - half} : Crop{0, 0, width, half};
+        // Rebase the same packed rows when the compositor changes the vertical origin.
+        if (flipY) rect.y = height - rect.y - rect.height;
+        return rect;
     }
     return {0, 0, width, height};
 }

@@ -8,8 +8,8 @@
 namespace {
 
 void expectCrop(touchvr::ImageSize image, int stereo, bool swap, int eye,
-                touchvr::Crop expected) {
-    const auto actual = touchvr::crop(image, stereo, swap, eye);
+                touchvr::Crop expected, bool flipY = false) {
+    const auto actual = touchvr::crop(image, stereo, swap, eye, flipY);
     assert(actual.x == expected.x);
     assert(actual.y == expected.y);
     assert(actual.width == expected.width);
@@ -31,6 +31,15 @@ void testCrop() {
     expectCrop(odd, 2, false, 1, {0, 540, 1921, 541});
     expectCrop(odd, 2, true, 0, {0, 540, 1921, 541});
     expectCrop(odd, 2, true, 1, {0, 0, 1921, 540});
+    assert(touchvr::questSurfaceFlip("Oculus", "Mobile"));
+    assert(touchvr::questSurfaceFlip("Meta", "Meta Quest 3S"));
+    assert(!touchvr::questSurfaceFlip("Other", "Test HMD"));
+    expectCrop(odd, 2, false, 0, {0, 541, 1921, 540}, true);
+    expectCrop(odd, 2, false, 1, {0, 0, 1921, 541}, true);
+    expectCrop(odd, 2, true, 0, {0, 0, 1921, 541}, true);
+    expectCrop(odd, 1, false, 0, {0, 0, 960, 1081}, true);
+    expectCrop(odd, 1, false, 1, {960, 0, 961, 1081}, true);
+    expectCrop(even, 0, false, 0, {0, 0, 1920, 1080}, true);
 }
 
 void testSwapchainCrop() {

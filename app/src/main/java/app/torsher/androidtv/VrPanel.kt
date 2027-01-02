@@ -148,6 +148,8 @@ internal fun VrCinemaControls(
     canPanorama: Boolean = true,
     canCurve: Boolean = true,
     canFlip: Boolean = false,
+    surfaceFlip: Boolean = false,
+    onSurfaceFlip: () -> Unit = {},
     onFormat: (VrFormat) -> Unit = {},
 ) {
     var expanded by remember(immersive) { mutableStateOf(false) }
@@ -168,9 +170,16 @@ internal fun VrCinemaControls(
     val browse = stringResource(R.string.vr_browse)
     val panel = modifier.clip(vrPanelShape).background(vrSurface).border(1.dp, vrBorder, vrPanelShape)
     if (!immersive) {
-        Row(panel.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            VrControl(browse, onBrowse, icon = R.drawable.nav_catalog)
-            VrControl(stringResource(R.string.vr_enter_cinema), onEnter, icon = R.drawable.nav_player, primary = true)
+        Column(panel.padding(4.dp), horizontalAlignment = Alignment.End) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                VrControl(browse, onBrowse, icon = R.drawable.nav_catalog)
+                VrControl(stringResource(R.string.vr_enter_cinema), onEnter, icon = R.drawable.nav_player, primary = true)
+            }
+            // Keep the recovery switch outside OpenXR so it stays readable even with a wrong origin.
+            if (canFlip) {
+                val state = stringResource(if (surfaceFlip) R.string.vr_swap_on else R.string.vr_swap_off)
+                VrControl(stringResource(R.string.vr_surface_flip, state), onSurfaceFlip)
+            }
         }
     } else if (!expanded) {
         Box(panel.padding(4.dp)) {

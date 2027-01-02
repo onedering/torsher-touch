@@ -48,6 +48,7 @@ enum class Projection { Flat = 0, Curved = 1, HalfSphere = 2, Sphere = 3, Fill =
 struct Settings {
     Projection projection = Projection::Flat;
     Orientation orientation = Orientation::Normal;
+    bool surfaceFlip = false;
     int stereo = 0;
     bool full = false;
     bool swap = false;
@@ -223,7 +224,7 @@ public:
         if (!env->ExceptionCheck()) pointerMethod = env->GetMethodID(cls, "pointer", "(IFF)V");
         if (!env->ExceptionCheck()) backMethod = env->GetMethodID(cls, "back", "()V");
         if (!env->ExceptionCheck()) scaleMethod = env->GetMethodID(cls, "scaleChanged", "(F)V");
-        if (!env->ExceptionCheck()) capabilitiesMethod = env->GetMethodID(cls, "capabilities", "(ZZZZ)V");
+        if (!env->ExceptionCheck()) capabilitiesMethod = env->GetMethodID(cls, "capabilities", "(ZZZZZ)V");
         env->DeleteLocalRef(cls);
     }
 
@@ -246,8 +247,8 @@ public:
         completed("back");
     }
 
-    void capabilities(bool stereo, bool panorama, bool curve, bool flip) const {
-        env->CallVoidMethod(owner, capabilitiesMethod, stereo, panorama, curve, flip);
+    void capabilities(bool stereo, bool panorama, bool curve, bool flip, bool defaultFlip) const {
+        env->CallVoidMethod(owner, capabilitiesMethod, stereo, panorama, curve, flip, defaultFlip);
         completed("capabilities");
     }
 
@@ -449,7 +450,12 @@ private:
 
         // Two video layers, shared controls and cursor need four compositor slots.
         canStereo = properties.graphicsProperties.maxLayerCount >= 4;
-        java.capabilities(canStereo, canPanorama, canCurve, canFlip);
+        // This backend only uses GLES. Quest's Android Surface producers have a
+        // different Y origin from the GL cursor. Keep this default user-overridable.
+        XrInstanceProperties runtime{XR_TYPE_INSTANCE_PROPERTIES};
+        if (canFlip) check(xrGetInstanceProperties(instance, &runtime), "xrGetInstanceProperties");
+        java.capabilities(canStereo, canPanorama, canCurve, canFlip,
+                          canFlip && touchvr::questSurfaceFlip(runtime.runtimeName, properties.systemName));
         XrGraphicsRequirementsOpenGLESKHR requirements{XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR};
         const auto getRequirements = load<PFN_xrGetOpenGLESGraphicsRequirementsKHR>(
             instance, "xrGetOpenGLESGraphicsRequirementsKHR");
@@ -1178,12 +1184,13 @@ private:
                 if (focused && panelPlaced) updateInput(state, configuration.browsing);
                 if (panelPlaced) {
                     const auto size = panelSize();
+                    const bool uiFlip = canFlip && configuration.surfaceFlip;
                     if (configuration.videoVisible) {
-                        // Correct each video layer in its own space. The UI and cursor stay upright.
+                        // File correction composes with the runtime fix and never changes the controls.
+                        const bool videoFlip = canFlip && (uiFlip != (configuration.orientation == Orientation::FlipY));
                         const auto orient = [&](auto& layer) {
-                            if (configuration.orientation == Orientation::FlipY && canFlip) {
-                                layer.next = &flip;
-                            } else if (configuration.orientation == Orientation::Rotate180) {
+                            if (videoFlip) layer.next = &flip;
+                            if (configuration.orientation == Orientation::Rotate180) {
                                 layer.pose.orientation = layer.pose.orientation * XrQuaternionf{0, 0, 1, 0};
                             }
                         };
@@ -1192,7 +1199,7 @@ private:
                         const auto videoExtent = videoSize(configuration, size, aspect);
                         const auto imageSize = videoImageSize(configuration.decodedSize);
                         for (int eye = 0; eye < (stereo ? 2 : 1); ++eye) {
-                            const auto rect = touchvr::crop(imageSize, stereo, configuration.swap, eye);
+                            const auto rect = touchvr::crop(imageSize, stereo, configuration.swap, eye, videoFlip);
                             const auto visibility = stereo == 0 ? XR_EYE_VISIBILITY_BOTH :
                                 (eye == 0 ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT);
                             const XrSwapchainSubImage image{videoSwapchain,
@@ -1222,7 +1229,10 @@ private:
                         }
                     }
                     const auto alpha = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-                    screen(quad(uiSwapchain, kWidth, kHeight, panel, size, alpha));
+                    auto controls = quad(uiSwapchain, kWidth, kHeight, panel, size, alpha);
+                    if (uiFlip) controls.next = &flip;
+                    screen(controls);
+                    // The separate GL cursor and top-left Android input already share panel coordinates.
                     if (cursor) {
                         quads[count] = quad(cursorSwapchain, kCursorPixels, kCursorPixels,
                                             cursorPose(*cursor, size), {0.025f, 0.025f}, alpha);
@@ -1352,7 +1362,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloat aspect, jfloat scale,
                                               jboolean recenter, jboolean videoVisible,
                                               jint projection, jint stereo, jboolean full, jboolean swap,
-                                              jint width, jint height, jboolean browsing, jint orientation) {
+                                              jint width, jint height, jboolean browsing, jint orientation,
+                                              jboolean surfaceFlip) {
     try {
         const auto commands = requestFor(env, owner);
         if (!commands) return;
@@ -1363,6 +1374,7 @@ Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloa
         settings.recenter = settings.recenter || recenter == JNI_TRUE;
         settings.videoVisible = videoVisible == JNI_TRUE;
         settings.browsing = browsing == JNI_TRUE;
+        settings.surfaceFlip = surfaceFlip == JNI_TRUE;
         settings.projection = static_cast<Projection>(
             std::clamp<int>(projection, 0, static_cast<int>(Projection::Fit)));
         settings.orientation = static_cast<Orientation>(

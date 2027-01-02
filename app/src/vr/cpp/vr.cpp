@@ -42,10 +42,12 @@ constexpr auto kPoseTracked =
     kPoseValid | XR_SPACE_LOCATION_POSITION_TRACKED_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
 
 constexpr float kPi = 3.14159265358979323846f;
+enum class Orientation { Normal = 0, FlipY = 1, Rotate180 = 2 };
 enum class Projection { Flat = 0, Curved = 1, HalfSphere = 2, Sphere = 3, Fill = 4, Fit = 5 };
 
 struct Settings {
     Projection projection = Projection::Flat;
+    Orientation orientation = Orientation::Normal;
     int stereo = 0;
     bool full = false;
     bool swap = false;
@@ -221,7 +223,7 @@ public:
         if (!env->ExceptionCheck()) pointerMethod = env->GetMethodID(cls, "pointer", "(IFF)V");
         if (!env->ExceptionCheck()) backMethod = env->GetMethodID(cls, "back", "()V");
         if (!env->ExceptionCheck()) scaleMethod = env->GetMethodID(cls, "scaleChanged", "(F)V");
-        if (!env->ExceptionCheck()) capabilitiesMethod = env->GetMethodID(cls, "capabilities", "(ZZZ)V");
+        if (!env->ExceptionCheck()) capabilitiesMethod = env->GetMethodID(cls, "capabilities", "(ZZZZ)V");
         env->DeleteLocalRef(cls);
     }
 
@@ -244,8 +246,8 @@ public:
         completed("back");
     }
 
-    void capabilities(bool stereo, bool panorama, bool curve) const {
-        env->CallVoidMethod(owner, capabilitiesMethod, stereo, panorama, curve);
+    void capabilities(bool stereo, bool panorama, bool curve, bool flip) const {
+        env->CallVoidMethod(owner, capabilitiesMethod, stereo, panorama, curve, flip);
         completed("capabilities");
     }
 
@@ -402,6 +404,7 @@ private:
         }
         canPanorama = optional(XR_KHR_COMPOSITION_LAYER_EQUIRECT2_EXTENSION_NAME);
         canCurve = optional(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
+        canFlip = optional(XR_FB_COMPOSITION_LAYER_IMAGE_LAYOUT_EXTENSION_NAME);
         touchPlusEnabled = optional(XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME);
         touchProEnabled = optional(XR_FB_TOUCH_CONTROLLER_PRO_EXTENSION_NAME);
         const bool canQuerySurfaceSize = has(XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME) &&
@@ -446,7 +449,7 @@ private:
 
         // Two video layers, shared controls and cursor need four compositor slots.
         canStereo = properties.graphicsProperties.maxLayerCount >= 4;
-        java.capabilities(canStereo, canPanorama, canCurve);
+        java.capabilities(canStereo, canPanorama, canCurve, canFlip);
         XrGraphicsRequirementsOpenGLESKHR requirements{XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR};
         const auto getRequirements = load<PFN_xrGetOpenGLESGraphicsRequirementsKHR>(
             instance, "xrGetOpenGLESGraphicsRequirementsKHR");
@@ -1113,11 +1116,13 @@ private:
 
     XrCompositionLayerCylinderKHR cylinder(const XrCompositionLayerQuad& source) const {
         XrCompositionLayerCylinderKHR layer{XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR};
+        layer.next = source.next;
         layer.layerFlags = source.layerFlags;
         layer.space = source.space;
         layer.eyeVisibility = source.eyeVisibility;
         layer.subImage = source.subImage;
         layer.pose = cylinderCenter();
+        layer.pose.orientation = source.pose.orientation;
         layer.radius = kPanelDistance;
         layer.centralAngle = source.size.width / layer.radius;
         layer.aspectRatio = source.size.width / source.size.height;
@@ -1149,6 +1154,9 @@ private:
         std::array<XrCompositionLayerQuad, 4> quads;
         std::array<XrCompositionLayerCylinderKHR, 3> cylinders;
         std::array<XrCompositionLayerEquirect2KHR, 2> spheres;
+        const XrCompositionLayerImageLayoutFB flip{
+            XR_TYPE_COMPOSITION_LAYER_IMAGE_LAYOUT_FB, nullptr, XR_COMPOSITION_LAYER_IMAGE_LAYOUT_VERTICAL_FLIP_BIT_FB,
+        };
         std::array<const XrCompositionLayerBaseHeader*, 4> headers;
         uint32_t count = 0;
         const auto push = [&](const auto& layer) {
@@ -1171,6 +1179,14 @@ private:
                 if (panelPlaced) {
                     const auto size = panelSize();
                     if (configuration.videoVisible) {
+                        // Correct each video layer in its own space. The UI and cursor stay upright.
+                        const auto orient = [&](auto& layer) {
+                            if (configuration.orientation == Orientation::FlipY && canFlip) {
+                                layer.next = &flip;
+                            } else if (configuration.orientation == Orientation::Rotate180) {
+                                layer.pose.orientation = layer.pose.orientation * XrQuaternionf{0, 0, 1, 0};
+                            }
+                        };
                         const int stereo = canStereo ? configuration.stereo : 0;
                         const float aspect = touchvr::eyeAspect(configuration.aspect, stereo, configuration.full);
                         const auto videoExtent = videoSize(configuration, size, aspect);
@@ -1193,12 +1209,14 @@ private:
                                     configuration.projection == Projection::HalfSphere ? kPi : 2 * kPi;
                                 sphere.upperVerticalAngle = kPi / 2;
                                 sphere.lowerVerticalAngle = -kPi / 2;
+                                orient(sphere);
                                 push(sphere);
                             } else {
                                 auto video = quad(videoSwapchain, rect.width, rect.height, panel,
                                                   videoExtent, 0);
                                 video.eyeVisibility = visibility;
                                 video.subImage = image;
+                                orient(video);
                                 screen(video);
                             }
                         }
@@ -1247,6 +1265,7 @@ private:
     bool touchProEnabled = false;
     bool handAimEnabled = false;
     bool canStereo = false;
+    bool canFlip = false;
     bool canPanorama = false;
     bool canCurve = false;
     bool curved = false;
@@ -1333,7 +1352,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloat aspect, jfloat scale,
                                               jboolean recenter, jboolean videoVisible,
                                               jint projection, jint stereo, jboolean full, jboolean swap,
-                                              jint width, jint height, jboolean browsing) {
+                                              jint width, jint height, jboolean browsing, jint orientation) {
     try {
         const auto commands = requestFor(env, owner);
         if (!commands) return;
@@ -1346,6 +1365,8 @@ Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloa
         settings.browsing = browsing == JNI_TRUE;
         settings.projection = static_cast<Projection>(
             std::clamp<int>(projection, 0, static_cast<int>(Projection::Fit)));
+        settings.orientation = static_cast<Orientation>(
+            std::clamp<int>(orientation, 0, static_cast<int>(Orientation::Rotate180)));
         settings.stereo = std::clamp<int>(stereo, 0, 2);
         settings.full = full == JNI_TRUE;
         settings.swap = swap == JNI_TRUE;

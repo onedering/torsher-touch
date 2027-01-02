@@ -33,4 +33,8 @@
     <string name="vr_format_reset">Сбросить на авто</string>
     <string name="vr_sources_stereo">Раздачи в 3D</string>
     <string name="vr_sources_stereo_empty">В этих результатах нет раздач с отметкой 3D. Выключи 3D, чтобы показать все раздачи.</string>
+    <string name="vr_orientation">Ориентация видео</string>
+    <string name="vr_orientation_normal">Исходная</string>
+    <string name="vr_orientation_flip">Отразить по вертикали</string>
+    <string name="vr_orientation_rotate">Повернуть на 180°</string>
 </resources>

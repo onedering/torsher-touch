@@ -53,6 +53,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
     private var canStereo by mutableStateOf(false)
     private var canPanorama by mutableStateOf(false)
     private var canCurve by mutableStateOf(false)
+    private var canFlip by mutableStateOf(false)
     private var manual = false
     private var entry = VrAutoEntry()
     private var resolvingFile = false
@@ -85,7 +86,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
                     onEnlarge = { resize(10) }, onRecenter = { configure(true) },
                     onBrowse = { browse(true) }, onExit = { cinema?.leave() }, interactionCount = interactionCount,
                     format = selected, detected = detected, canStereo = canStereo,
-                    canPanorama = canPanorama, canCurve = canCurve, onFormat = ::choose,
+                    canPanorama = canPanorama, canCurve = canCurve, canFlip = canFlip, onFormat = ::choose,
                 )
             }
             layer.addView(this, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END).apply {
@@ -145,6 +146,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
         canStereo = false
         canPanorama = false
         canCurve = false
+        canFlip = false
         cinema = activity
         original?.removeView(controls)
         view.addView(controls)
@@ -173,14 +175,15 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
     }
 
     private fun configure(recenter: Boolean = false) {
-        val format = selected.resolve(detected).supported(canStereo, canPanorama, canCurve)
+        val format = selected.resolve(detected).supported(canStereo, canPanorama, canCurve, canFlip)
         cinema?.adjust(aspect, size / 100f, recenter, visible, format, frameWidth, frameHeight, shelf)
     }
 
-    fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean) {
+    fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean, flip: Boolean) {
         canStereo = stereo
         canPanorama = panorama
         canCurve = curve
+        canFlip = flip
         configure()
     }
 

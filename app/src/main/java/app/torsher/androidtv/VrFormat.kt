@@ -17,25 +17,39 @@ internal enum class VrPacking(val storageKey: String) {
     Auto("auto"), Half("half"), Full("full"),
 }
 
+// Native codes are part of the VrSession JNI contract. The two corrections are independent of eye order.
+internal enum class VrOrientation(val key: String, val nativeCode: Int) {
+    Normal("normal", 0), FlipY("flip-y", 1), Rotate180("rotate-180", 2),
+}
+
 internal data class VrFormat(
     val projection: VrProjection = VrProjection.Auto,
     val stereo: VrStereo = VrStereo.Auto,
     val packing: VrPacking = VrPacking.Auto,
     val swapEyes: Boolean = false,
+    val orientation: VrOrientation = VrOrientation.Normal,
 ) {
-    fun encode(): String = listOf(
-        "1", projection.storageKey, stereo.storageKey, packing.storageKey, if (swapEyes) "1" else "0",
-    ).joinToString("|")
+    fun encode(): String {
+        val fields = listOf(projection.storageKey, stereo.storageKey, packing.storageKey, if (swapEyes) "1" else "0")
+            .joinToString("|")
+        return if (orientation == VrOrientation.Normal) "1|$fields" else "2|$fields|${orientation.key}"
+    }
 
     companion object {
         fun decode(raw: String?): VrFormat {
-            val fields = raw?.split('|', limit = 6) ?: return VrFormat()
-            if (fields.size != 5 || fields[0] != "1") return VrFormat()
+            val fields = raw?.split('|', limit = 7) ?: return VrFormat()
+            val orientation = when {
+                fields.size == 5 && fields[0] == "1" -> VrOrientation.Normal
+                fields.size == 6 && fields[0] == "2" ->
+                    VrOrientation.entries.firstOrNull { it.key == fields[5] } ?: VrOrientation.Normal
+                else -> return VrFormat()
+            }
             return VrFormat(
                 projection = VrProjection.entries.firstOrNull { it.storageKey == fields[1] } ?: VrProjection.Auto,
                 stereo = VrStereo.entries.firstOrNull { it.storageKey == fields[2] } ?: VrStereo.Auto,
                 packing = VrPacking.entries.firstOrNull { it.storageKey == fields[3] } ?: VrPacking.Auto,
                 swapEyes = fields[4] == "1",
+                orientation = orientation,
             )
         }
     }
@@ -62,6 +76,7 @@ internal fun VrFormat.resolve(detected: VrFormat): VrFormat {
             matchingLayout && detected.packing != VrPacking.Auto -> detected.packing
             else -> VrPacking.Half
         },
+        orientation = orientation,
         swapEyes = selectedStereo != VrStereo.Mono && (swapEyes xor (matchingLayout && detected.swapEyes)),
     )
 }

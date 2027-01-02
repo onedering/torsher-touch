@@ -149,7 +149,8 @@ internal fun VrCatalogPage(
         delay(4_000)
         while (isActive) {
             if (panel.isShown && panel.hasWindowFocus() && foreground()) {
-                val candidates = visible.values.distinct().sortedByDescending { it == selectedMovie }
+                val priority = selectedMovie ?: cinema.items.firstOrNull()?.id
+                val candidates = visible.values.distinct().sortedByDescending { it == priority }
                 loadVrCatalogSection(viewerFailed, {}) { store.checkNext(api, active, candidates) }
             }
             delay(5_000)

@@ -151,6 +151,10 @@ class VrPanelTest {
         compose.runOnIdle {
             assertEquals(VrFormat(VrProjection.Sphere, VrStereo.TopBottom, VrPacking.Full, swapEyes = true), format.value)
         }
+        compose.onNodeWithText("Flip vertically").performScrollTo().performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(VrOrientation.FlipY, format.value.orientation) }
+        compose.onNodeWithText("Rotate 180°").performScrollTo().performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(VrOrientation.Rotate180, format.value.orientation) }
         compose.onNodeWithText("Mono").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("Stereo packing").assertDoesNotExist()
         compose.onNodeWithText("Swap left and right eyes").assertDoesNotExist()
@@ -180,7 +184,8 @@ class VrPanelTest {
         for (label in listOf("Curved screen", "180° panorama", "360° panorama", "Stereo layout", "Stereo packing")) {
             compose.onNodeWithText(label).assertDoesNotExist()
         }
-        compose.onNodeWithText("Reset to automatic").performClick()
+        compose.onNodeWithText("Flip vertically").assertDoesNotExist()
+        compose.onNodeWithText("Reset to automatic").performScrollTo().performClick()
         compose.onNode(hasText("Auto") and hasText("Flat screen")).assertIsSelected()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Flat screen · Mono").assertIsDisplayed()
@@ -204,6 +209,7 @@ class VrPanelTest {
             canStereo = supported,
             canPanorama = supported,
             canCurve = supported,
+            canFlip = supported,
             onFormat = onFormat,
         )
     }

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.core.content.edit
 import java.security.MessageDigest
 
-internal fun VrFormat.supported(canStereo: Boolean, canPanorama: Boolean, canCurve: Boolean): VrFormat {
+internal fun VrFormat.supported(
+    canStereo: Boolean, canPanorama: Boolean, canCurve: Boolean, canFlip: Boolean = false,
+): VrFormat {
     val allowed = when (projection) {
         VrProjection.HalfSphere, VrProjection.Sphere -> canPanorama
         VrProjection.Curved -> canCurve
@@ -15,6 +17,7 @@ internal fun VrFormat.supported(canStereo: Boolean, canPanorama: Boolean, canCur
         stereo = if (canStereo) stereo else VrStereo.Mono,
         packing = if (canStereo) packing else VrPacking.Full,
         swapEyes = canStereo && swapEyes,
+        orientation = if (orientation == VrOrientation.FlipY && !canFlip) VrOrientation.Normal else orientation,
     )
 }
 

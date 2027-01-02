@@ -76,7 +76,10 @@ class Fixture(BaseHTTPRequestHandler):
                 "/api/catalog/discover": {"page": 1, "totalPages": 1, "items": [
                     {"id": "tmdb:movie:801", "kind": "movie", "title": "Clouds"},
                 ]},
-                "/api/titles/tmdb:movie:19995/sources": {"indexers": {"total": 1, "failed": []}, "candidates": []},
+                "/api/titles/tmdb:movie:19995/sources": {"indexers": {"total": 1, "failed": []}, "candidates": [
+                    {"title": "Skyline.1080p24fpsH264FullOU3D.mkv", "confidence": "high"},
+                    {"title": "Skyline.SBS", "confidence": "low"},
+                ]},
                 "/api/titles/tmdb:movie:801/sources": {"indexers": {"total": 1, "failed": []}, "candidates": [
                     {"title": "Clouds.1080p24fpsH264FullSBS3D.mkv", "confidence": "high"},
                 ]},
@@ -158,12 +161,16 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
                 tap(wait("3D & VR"))
                 wait("Find 3D Sources")
                 capture("quest-cinema", landscape=True)
+                # The automatic search must pick high-confidence OU and ignore low-confidence SBS.
+                wait("OU")
+                capture("quest-badges", landscape=True)
                 tap(wait("VR180"))
                 wait("Coast VR180 SBS", forbidden=("Dunes VR360",))
                 tap(wait("360°"))
                 wait("Dunes VR360", forbidden=("Coast VR180 SBS",))
                 tap(wait("3D Movies"))
-                tap(wait("Find 3D Sources"))
+                wait("OU")
+                tap(wait("View 3D Sources"))
                 if not server.stereo_ready.wait(15):
                     raise AssertionError("The Quest source preset did not isolate the stereo release")
                 wait("Film HSBS", forbidden=("Film 2D",))
@@ -172,7 +179,7 @@ def exercise(app, adb, shell, dump_window, field, capture, *, quest=False):
                 wait("View 3D Sources")
                 shell("wm", "user-rotation", "lock", "0")
                 wait("View 3D Sources", rotation="0")
-                wait("SBS")
+                wait("SBS", forbidden=("OU",))
             tap(wait("Profile"))
             wait("Amber")
             if quest:

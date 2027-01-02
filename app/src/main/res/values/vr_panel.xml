@@ -33,4 +33,8 @@
     <string name="vr_format_reset">Reset to automatic</string>
     <string name="vr_sources_stereo">3D releases</string>
     <string name="vr_sources_stereo_empty">No releases marked 3D in these results. Turn off 3D to show all.</string>
+    <string name="vr_orientation">Video orientation</string>
+    <string name="vr_orientation_normal">Original</string>
+    <string name="vr_orientation_flip">Flip vertically</string>
+    <string name="vr_orientation_rotate">Rotate 180°</string>
 </resources>

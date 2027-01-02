@@ -25,7 +25,9 @@
 
 Для поиска сразу выбери постер и нажми **Найти 3D-источники**. Совпадения из ручного и автоматического поиска попадают на полку «Фильмы с 3D-источниками». Приложение хранит метки сутки. В гостевом режиме доступна карточка фильма без поиска раздач.
 
-Если видишь две картинки рядом, открой фильм в Touch VR на Quest. В обычном браузере виден весь упакованный кадр. Для файла с пометкой FullSBS3D автоматически выбирается полная горизонтальная стереопара. Если название недоступно, задай её вручную в настройках формата. «Поменять глаза» меняет местами ракурсы при обратной глубине. Эта настройка не отражает изображение зеркально.
+Если видишь две картинки рядом, открой фильм в Touch VR на Quest. В обычном браузере виден весь упакованный кадр. Для файла с пометкой FullSBS3D автоматически выбирается полная горизонтальная стереопара. Если название недоступно, открой «Кинотеатр → Экран → Формат видео». Выбери «Горизонтальная (SBS)» и «Полная». При обратной глубине включи «Поменять ракурсы местами». Эта настройка не отражает изображение зеркально.
+
+Если фильм вверх ногами, в том же меню открой **Ориентация видео**. При перепутанных верхе и низе выбери «Отразить по вертикали», если шлем поддерживает этот режим. Если верх и низ, левая и правая стороны одновременно поменялись местами, выбери «Повернуть на 180°». «Исходная» отменяет коррекцию. Меню плеера сохраняет ориентацию.
 
 Вкладки **VR180** и **360°** читают домашние видео и полку файлов без привязки к тайтлу, которую отдаёт сервер. Для поиска панорам в этих вкладках используй явные метки в именах, например `Coast.VR180.SBS.mp4` или `City.VR360.mp4`. Стереопара описывает расположение двух ракурсов, а 180° и 360° задают охват панорамы. У панорамы может быть и один ракурс.
 
@@ -60,7 +62,7 @@
 
 ## English
 
-Open **3D & VR → 3D Movies**. The original 12 theatrical releases are joined by a paged TMDB keyword shelf. While browsing, Touch checks visible titles one at a time. SBS means side by side, OU means over/under, and 3D indicates a source with unspecified layout. Labels come from source names and expire in 24 hours. Choose **Find 3D Sources** to check immediately. Ordinary browsers may display both halves of a packed frame. On Quest, FullSBS3D filenames select full-width horizontal stereo. The **VR180** and **360°** tabs look for explicit panorama markers in home videos and unassigned files.
+Open **3D & VR → 3D Movies**. The original 12 theatrical releases are joined by a paged TMDB keyword shelf. While browsing, Touch checks visible titles one at a time. SBS means side by side, OU means over/under, and 3D indicates a source with unspecified layout. Labels come from source names and expire in 24 hours. Choose **Find 3D Sources** to check immediately. Ordinary browsers may display both halves of a packed frame. On Quest, FullSBS3D filenames select full-width horizontal stereo. If the video is upside down, use **Screen → Video format → Video orientation**. Choose **Flip vertically** where supported or **Rotate 180°** if both axes are inverted. Choose **Original** to undo the correction. The **VR180** and **360°** tabs look for explicit panorama markers in home videos and unassigned files.
 
 Detected stereo pairs and panoramas open in OpenXR automatically. **Fill view** covers the field of view of both eyes. Turn your head to see the edges or select **Fit frame** to see the whole movie at once. Both modes preserve aspect ratio and use the position at recentering. Use Flat or Curved to adjust the screen size manually.
 

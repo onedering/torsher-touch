@@ -71,6 +71,18 @@ class VrPlaybackTest {
         assertEquals(VrFormat(), preferences.read(id))
     }
 
+    @Test fun flippingTheImageNeverSwapsEyesOrChangesPacking() {
+        val stereo = detectVrFormat("Film.H264FullSBS3D.mkv", -1, 3840, 1080).forHeadset()
+        val flip = VrFormat(orientation = VrOrientation.FlipY).resolve(stereo)
+        assertEquals(stereo.copy(orientation = VrOrientation.FlipY), flip)
+        assertEquals(stereo, flip.supported(true, true, true, false))
+        assertEquals(flip, flip.supported(true, true, true, true))
+        val rotated = flip.copy(orientation = VrOrientation.Rotate180)
+        assertEquals(rotated, rotated.supported(true, true, true, false))
+        assertEquals(1, flip.orientation.nativeCode)
+        assertEquals(2, rotated.orientation.nativeCode)
+    }
+
     @Test fun deviceLimitsAffectPresentationOnly() {
         val request = VrFormat(VrProjection.Sphere, VrStereo.TopBottom, VrPacking.Half, true)
         val safe = request.supported(false, false, false)

@@ -159,8 +159,10 @@ class VrFormatTest {
             for (stereo in VrStereo.entries) {
                 for (packing in VrPacking.entries) {
                     for (swap in listOf(false, true)) {
-                        val setting = VrFormat(projection, stereo, packing, swap)
-                        assertEquals(setting, VrFormat.decode(setting.encode()))
+                        for (orientation in VrOrientation.entries) {
+                            val setting = VrFormat(projection, stereo, packing, swap, orientation)
+                            assertEquals(setting, VrFormat.decode(setting.encode()))
+                        }
                     }
                 }
             }

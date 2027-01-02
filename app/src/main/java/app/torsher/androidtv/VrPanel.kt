@@ -147,6 +147,7 @@ internal fun VrCinemaControls(
     canStereo: Boolean = true,
     canPanorama: Boolean = true,
     canCurve: Boolean = true,
+    canFlip: Boolean = false,
     onFormat: (VrFormat) -> Unit = {},
 ) {
     var expanded by remember(immersive) { mutableStateOf(false) }
@@ -178,7 +179,7 @@ internal fun VrCinemaControls(
     } else {
         val formatTitle = stringResource(R.string.vr_video_format)
         val title = if (showFormat) formatTitle else screen
-        val effective = format.resolve(detected).supported(canStereo, canPanorama, canCurve)
+        val effective = format.resolve(detected).supported(canStereo, canPanorama, canCurve, canFlip)
         Column(
             panel.widthIn(max = 300.dp).fillMaxWidth().semantics { paneTitle = title },
         ) {
@@ -200,7 +201,7 @@ internal fun VrCinemaControls(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (showFormat) {
-                        VrFormatControls(format, detected, effective, canStereo, canPanorama, canCurve, onFormat)
+                        VrFormatControls(format, detected, effective, canStereo, canPanorama, canCurve, canFlip, onFormat)
                     } else {
                         if (effective.projection == VrProjection.Flat || effective.projection == VrProjection.Curved) {
                             Row(
@@ -265,6 +266,7 @@ private fun VrFormatControls(
     canStereo: Boolean,
     canPanorama: Boolean,
     canCurve: Boolean,
+    canFlip: Boolean,
     onFormat: (VrFormat) -> Unit,
 ) {
     val projectionOptions = VrProjection.entries.filter { option ->
@@ -319,6 +321,19 @@ private fun VrFormatControls(
                 Modifier.clearAndSetSemantics {}, color = if (swapped) vrAccent else vrMuted)
         }
     }
+    VrFormatOptions(
+        title = stringResource(R.string.vr_orientation),
+        options = VrOrientation.entries.filter { it != VrOrientation.FlipY || canFlip },
+        selected = effective.orientation,
+        label = {
+            when (it) {
+                VrOrientation.Normal -> R.string.vr_orientation_normal
+                VrOrientation.FlipY -> R.string.vr_orientation_flip
+                VrOrientation.Rotate180 -> R.string.vr_orientation_rotate
+            }
+        },
+        onSelect = { onFormat(format.copy(orientation = it)) },
+    )
     VrControl(stringResource(R.string.vr_format_reset), { onFormat(VrFormat()) }, Modifier.fillMaxWidth(),
         enabled = format != VrFormat())
 }
@@ -329,8 +344,8 @@ private fun <T> VrFormatOptions(
     options: List<T>,
     selected: T,
     label: (T) -> Int,
-    automatic: T,
-    autoDetail: Int,
+    automatic: T? = null,
+    autoDetail: Int? = null,
     onSelect: (T) -> Unit,
 ) {
     BoxWithConstraints(
@@ -360,7 +375,7 @@ private fun <T> VrFormatOptions(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Label(stringResource(label(option)), 15, color = if (active) vrAccent else vrText, bold = true)
-                            if (option == automatic) {
+                            if (option == automatic && autoDetail != null) {
                                 Label(stringResource(autoDetail), 13, color = vrMuted)
                             }
                         }

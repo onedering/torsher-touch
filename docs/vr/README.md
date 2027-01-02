@@ -2,7 +2,7 @@
 
 Клиент Torsher для Meta Quest 3 и 3S. Открывает каталог в окне Horizon OS. Во время воспроизведения кнопка «Кинотеатр» переносит видео на виртуальный экран OpenXR. Подключение идёт напрямую со шлема к серверу Torsher. Для просмотра не нужен компьютер.
 
-[Скачать Touch-VR-1.12.0-005.apk](https://github.com/onedering/torsher-touch/releases/download/v1.12.0-005/Touch-VR-1.12.0-005.apk) · [Общий выпуск 1.12.0-005](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-005)
+[Скачать Touch-VR-1.12.0-006.apk](https://github.com/onedering/torsher-touch/releases/download/v1.12.0-006/Touch-VR-1.12.0-006.apk) · [Общий выпуск 1.12.0-006](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-006)
 
 ## Установка и обновление
 
@@ -13,15 +13,23 @@
 ## Первый просмотр
 
 1. Укажи адрес своего сервера Torsher и выбери профиль. Разрешения определяет сервер. Открой карточку, затем выбери источник.
-2. Во время просмотра нажми «Кинотеатр». Если кнопки скрылись, коснись экрана лучом. Выбери «Экран» для изменения размера или центрирования перед собой.
+2. Обычный фильм открывается в окне. Нажми «Кинотеатр» для перехода в OpenXR. Распознанные панорамы и стереопары переходят туда автоматически. После ручного выхода повторного перехода для того же источника не будет.
 3. Для перемещения наведи контроллер на экран и зажми боковую кнопку Grip. Во время захвата стик меняет масштаб. Отпусти Grip для фиксации. При поддержке отслеживания рук указатель и щипок позволяют нажимать кнопки.
 4. Нажми «Обзор» для просмотра карточек. Переход к другой карточке завершает текущий просмотр после подтверждения. Команда возврата к панели закрывает пространство OpenXR.
 
 ## Поиск 3D
 
+Открой **3D и VR → Кино 3D**. В подборку вошли 12 фильмов и мультфильмов, которые показывали в 3D в кинотеатрах. Названия и обложки приходят с сервера для текущего профиля. Выбери постер и нажми «Найти 3D-источники». Гостевой профиль может открыть карточку фильма без поиска раздач.
+
+При возврате из списка источников появляется полка «Фильмы с 3D-источниками». Она учитывает найденные в этом сеансе названия с пометками 3D. Содержимое файла плеер проверяет при воспроизведении. Пометка 3D сама по себе не указывает расположение ракурсов.
+
+Вкладки **VR180** и **360°** читают домашние видео и полку файлов без привязки к тайтлу, которую отдаёт сервер. Для поиска панорам в этих вкладках используй явные метки в именах, например `Coast.VR180.SBS.mp4` или `City.VR360.mp4`. Стереопара описывает расположение двух ракурсов, а 180° и 360° задают охват панорамы. У панорамы может быть и один ракурс.
+
 Открой источники в карточке или плеере и нажми **3D**. Фильтр оставит в текущей выдаче варианты с пометками 3D, 3Д, «стереопара», SBS, OU, Top/Bottom и похожими обозначениями. Результаты без пометки могут не попасть в список. Нажми **3D** ещё раз, чтобы увидеть все варианты. Фильтр не меняет формат воспроизведения.
 
 ## Формат видео
+
+Для прямоугольного фильма режим **На весь обзор** заполняет поле зрения обоих глаз. Края можно увидеть поворотом головы. **Весь кадр** вписывает изображение целиком. В обоих режимах пропорции сохраняются, а размер вычисляется при центрировании. Для ручного изменения масштаба выбери плоский или изогнутый экран. Нажми «Передо мной», чтобы обновить центр после смены положения.
 
 В кинотеатре открой **Экран → Формат видео**. Автоматический режим учитывает разметку видео, которую получил Media3, а при её отсутствии ищет обозначения в доступном имени файла. Размер кадра сам по себе не включает 3D или панораму. Если сервер перекодировал видео и метаданные исчезли, выбери формат вручную.
 
@@ -48,9 +56,13 @@
 
 ## English
 
+Open **3D & VR → 3D Movies**, select a poster, then choose **Find 3D Sources**. The collection covers 12 theatrical 3D releases. A separate shelf tracks matches found by source name during this session. The **VR180** and **360°** tabs look for explicit filename markers in home videos and the server’s unassigned files shelf. Stereo layout and panorama coverage are independent. A plain SBS movie is rectangular.
+
+Detected stereo pairs and panoramas open in OpenXR automatically. **Fill view** covers the field of view of both eyes. Turn your head to see the edges or select **Fit frame** to see the whole movie at once. Both modes preserve aspect ratio and use the position at recentering. Use Flat or Curved to adjust the screen size manually.
+
 Use **3D** in the title or player source picker to filter current results by stereo markers such as 3D, SBS, OU and Top/Bottom. Unmarked sources may be missed. Tap again to show all sources. This filter leaves playback format unchanged.
 
-Download the [Quest APK](https://github.com/onedering/torsher-touch/releases/download/v1.12.0-005/Touch-VR-1.12.0-005.apk) from the shared v1.12.0-005 release. Sideload it over Touch VR 1.12.0-002 once to keep your sign-in and settings. Horizon OS lists the app as **Torsher Virtual Touch**. For later releases, open **Profile → About → Update app**, download the update and confirm installation in the system dialog.
+Download the [Quest APK](https://github.com/onedering/torsher-touch/releases/download/v1.12.0-006/Touch-VR-1.12.0-006.apk) from the shared v1.12.0-006 release. Sideload it over Touch VR 1.12.0-002 once to keep your sign-in and settings. Horizon OS lists the app as **Torsher Virtual Touch**. For later releases, open **Profile → About → Update app**, download the update and confirm installation in the system dialog.
 
 Connect to your Torsher server in the Horizon OS panel, select a profile and play a title. Choose **Cinema** during playback. Use **Screen** to resize or recenter, or hold Grip and move the controller. Move the stick while holding Grip to adjust scale. **Browse** lets you explore the catalog without immediately stopping playback. Opening another title requires confirmation.
 

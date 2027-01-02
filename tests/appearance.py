@@ -54,6 +54,7 @@ window.onload = () => {
   };
   const toggle = value => root.classList.toggle('tt-light', value);
   const initial = snapshot();
+  check(style('.title__primary').backgroundImage.includes('linear-gradient'), 'primary button gradient');
   document.querySelector('#theme').media = 'all';
   check(snapshot() === initial && luminance(style('body').backgroundColor) === 0, 'dark default');
   toggle(true);

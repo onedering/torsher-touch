@@ -85,7 +85,7 @@ internal fun VrCatalogPage(
     matched: Set<String>,
     open: (String) -> Unit,
     searchStereo: (String) -> Unit,
-    toWeb: (String) -> Unit,
+    openLibrary: (VrCatalogFile?) -> Unit,
 ) {
     var tab by rememberSaveable(api) { mutableStateOf(VrCatalogTab.Cinema) }
     val scroll = rememberSaveableStateHolder()
@@ -161,7 +161,7 @@ internal fun VrCatalogPage(
                             retry = { movieAttempt++ },
                         )
                     } else {
-                        panoramaRows(api, panoramas, tab, wide, inset, toWeb) { libraryAttempt++ }
+                        panoramaRows(api, panoramas, tab, wide, inset, openLibrary) { libraryAttempt++ }
                     }
                 }
             }
@@ -392,7 +392,8 @@ private fun VrMovieRow(
                 ) {
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(2f / 3).clip(catalogCard).background(catalogSurface)
-                            .border(1.dp, catalogBorder, catalogCard),
+                            .border(if (movie.id == selected) 2.dp else 1.dp,
+                                if (movie.id == selected) Palette.accentFill else catalogBorder, catalogCard),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (movie.poster.isNotBlank()) Art(api, movie.poster, Modifier.matchParentSize())
@@ -419,10 +420,10 @@ private fun LazyListScope.panoramaRows(
     tab: VrCatalogTab,
     wide: Boolean,
     inset: Dp,
-    toWeb: (String) -> Unit,
+    openLibrary: (VrCatalogFile?) -> Unit,
     retry: () -> Unit,
 ) {
-    val openLibrary = { toWeb("/library") }
+    val browse = { openLibrary(null) }
     val files = shelf.items.filter { it.projection == tab.projection }
     if (files.isEmpty()) {
         item("library-status") {
@@ -435,7 +436,7 @@ private fun LazyListScope.panoramaRows(
             VrCatalogMessage(
                 stringResource(label), inset,
                 retry = retry.takeIf { shelf.incomplete },
-                library = openLibrary.takeUnless { shelf.loading },
+                library = browse.takeUnless { shelf.loading },
             )
         }
         return
@@ -452,13 +453,13 @@ private fun LazyListScope.panoramaRows(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(files, key = { it.id }) { file ->
-                    VrPanoramaCard(api, file, tab, if (wide) 286.dp else 220.dp) { toWeb(file.path) }
+                    VrPanoramaCard(api, file, tab, if (wide) 286.dp else 220.dp) { openLibrary(file) }
                 }
             }
         }
     }
     if (shelf.incomplete) item("library-partial") {
-        VrCatalogMessage(stringResource(R.string.vr_catalog_library_failed), inset, retry, openLibrary)
+        VrCatalogMessage(stringResource(R.string.vr_catalog_library_failed), inset, retry, browse)
     }
 }
 
@@ -525,8 +526,8 @@ private fun VrCatalogBadge(label: String, matched: Boolean = false) {
 private fun VrCatalogAction(
     label: String,
     primary: Boolean,
-    icon: Int? = null,
     modifier: Modifier = Modifier,
+    icon: Int? = null,
     action: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }

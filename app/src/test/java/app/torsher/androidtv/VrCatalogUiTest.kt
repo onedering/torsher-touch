@@ -74,7 +74,7 @@ class VrCatalogUiTest {
     @Config(qualifiers = "ru-w412dp-h700dp-port")
     @Test fun panoramaTabsOpenMatchingVideosAndOfferLibraryWhenEmpty() {
         val paths = mutableListOf<String>()
-        compose.setContent { VrCatalogPage(api, emptySet(), {}, {}, { paths += it }) }
+        compose.setContent { VrCatalogPage(api, emptySet(), {}, {}, { paths += it?.path ?: "/library" }) }
 
         tab("VR180").performClick().assertIsSelected()
         awaitText("Побережье VR180")

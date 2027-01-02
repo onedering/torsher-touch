@@ -747,7 +747,7 @@ open class MainActivity : ComponentActivity() {
                 is ShowcaseMessage.Player -> {
                     val command = message.command
                     if (command is PlayerCommand.Load) {
-                        headset?.beginSource(showcase?.view, command.url.toUri().lastPathSegment.orEmpty())
+                        headset?.beginSource(showcase?.view, command.url.toUri().lastPathSegment.orEmpty(), native?.vrFile)
                     }
                     player.handle(command)
                 }

@@ -55,6 +55,7 @@ struct Settings {
     float scale = 1.0f;
     bool recenter = true;
     bool videoVisible = false;
+    bool browsing = false;
 };
 
 struct Commands {
@@ -734,6 +735,7 @@ private:
 
     void clearInput() {
         cancelTouch();
+        endHover();
         if (grab) {
             panel = grab->startPose;
             panelScale = grab->startScale;
@@ -948,7 +950,12 @@ private:
         }
     }
 
-    void updateInput(const XrFrameState& frameState) {
+    void endHover() {
+        if (hover) java.pointer(10, *hover); // ACTION_HOVER_EXIT
+        hover.reset();
+    }
+
+    void updateInput(const XrFrameState& frameState, bool browsing) {
         XrActiveActionSet active{actionSet, XR_NULL_PATH};
         XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};
         sync.countActiveActionSets = 1;
@@ -989,6 +996,16 @@ private:
                     break;
                 }
             }
+        }
+        // Only the in-cinema shelf needs Android hover events. Keep the ray at
+        // headset refresh rate without scheduling a UI task on each video frame.
+        if (!browsing || grab || pointer >= 0 || !cursor) {
+            endHover();
+        } else if (!hover || (frameState.predictedDisplayTime - lastHover >= 33000000 &&
+                   (std::abs(cursor->x - hover->x) + std::abs(cursor->y - hover->y)) > 0.001f)) {
+            java.pointer(hover ? 7 : 9, *cursor); // ACTION_HOVER_MOVE / ENTER
+            lastHover = frameState.predictedDisplayTime;
+            hover = cursor;
         }
         lastInput = input;
     }
@@ -1051,6 +1068,7 @@ private:
                 return;
             }
             if (device.select && !lastInput[i].select) {
+                endHover();
                 pointer = i;
                 touch = *device.hit;
                 java.pointer(0, touch);
@@ -1131,7 +1149,7 @@ private:
             if (state.shouldRender && surfacesAttached && !commands.stop) {
                 const auto configuration = settings();
                 updatePanel(state.predictedDisplayTime, configuration);
-                if (focused && panelPlaced) updateInput(state);
+                if (focused && panelPlaced) updateInput(state, configuration.browsing);
                 if (panelPlaced) {
                     const auto size = panelSize();
                     if (configuration.videoVisible) {
@@ -1246,6 +1264,8 @@ private:
     std::array<Input, 4> lastInput{};
     int pointer = -1;
     Hit touch{};
+    std::optional<Hit> hover;
+    XrTime lastHover = 0;
     std::optional<Grab> grab;
     std::optional<Hit> cursor;
     bool recenterPending = true;
@@ -1294,7 +1314,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloat aspect, jfloat scale,
                                               jboolean recenter, jboolean videoVisible,
                                               jint projection, jint stereo, jboolean full, jboolean swap,
-                                              jint width, jint height) {
+                                              jint width, jint height, jboolean browsing) {
     try {
         const auto commands = requestFor(env, owner);
         if (!commands) return;
@@ -1304,6 +1324,7 @@ Java_app_torsher_androidtv_VrSession_configure(JNIEnv* env, jobject owner, jfloa
         if (std::isfinite(scale) && scale > 0) settings.scale = std::clamp(scale, kMinScale, kMaxScale);
         settings.recenter = settings.recenter || recenter == JNI_TRUE;
         settings.videoVisible = videoVisible == JNI_TRUE;
+        settings.browsing = browsing == JNI_TRUE;
         settings.projection = static_cast<Projection>(
             std::clamp<int>(projection, 0, static_cast<int>(Projection::Fit)));
         settings.stereo = std::clamp<int>(stereo, 0, 2);

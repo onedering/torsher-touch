@@ -43,6 +43,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
     private var generation = 0L
     private var sourceView: android.webkit.WebView? = null
     private var filename = ""
+    private var librarySelection: VrCatalogFile? = null
     private var frameWidth = 0
     private var frameHeight = 0
     private var stereoMode = -1
@@ -82,7 +83,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
                     immersive = immersive, scalePercent = size, canShrink = size > 65,
                     canEnlarge = size < 145, onEnter = ::enter, onShrink = { resize(-10) },
                     onEnlarge = { resize(10) }, onRecenter = { configure(true) },
-                    onBrowse = { shelf = true }, onExit = { cinema?.leave() }, interactionCount = interactionCount,
+                    onBrowse = { browse(true) }, onExit = { cinema?.leave() }, interactionCount = interactionCount,
                     format = selected, detected = detected, canStereo = canStereo,
                     canPanorama = canPanorama, canCurve = canCurve, onFormat = ::choose,
                 )
@@ -93,8 +94,8 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
         }
         browser = ComposeView(panel).apply {
             setContent {
-                if (active && shelf) CinemaShelf(catalog, { shelf = false }) { id ->
-                    shelf = false
+                if (active && shelf) CinemaShelf(catalog, { browse(false) }) { id ->
+                    browse(false)
                     val current = cinema
                     if (current == null) open(id) else {
                         pendingTitle = { open(id) }
@@ -106,9 +107,14 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
         }
     }
 
+    private fun browse(show: Boolean) {
+        shelf = show
+        configure()
+    }
+
     override fun consumeBack(): Boolean {
         if (!shelf) return false
-        shelf = false
+        browse(false)
         return true
     }
 
@@ -168,7 +174,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
 
     private fun configure(recenter: Boolean = false) {
         val format = selected.resolve(detected).supported(canStereo, canPanorama, canCurve)
-        cinema?.adjust(aspect, size / 100f, recenter, visible, format, frameWidth, frameHeight)
+        cinema?.adjust(aspect, size / 100f, recenter, visible, format, frameWidth, frameHeight, shelf)
     }
 
     fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean) {
@@ -185,13 +191,14 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
         configure()
     }
 
-    override fun beginSource(web: android.webkit.WebView?, fileName: String) {
+    override fun beginSource(web: android.webkit.WebView?, fileName: String, catalogFile: VrCatalogFile?) {
         generation++
         entry = VrAutoEntry().also { if (presenting) it.opened() }
         resolvingFile = web != null
         manual = false
         sourceView = web
         filename = fileName.takeLast(512)
+        librarySelection = catalogFile
         frameWidth = 0
         frameHeight = 0
         stereoMode = -1
@@ -220,7 +227,10 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
             val info = runCatching { org.json.JSONArray(result) }.getOrNull() ?: org.json.JSONArray()
             key = vrMediaKey(server, account, info.optString(0))
             if (manual) overrides.write(key, selected) else selected = overrides.read(key)
-            val label = info.optString(1)
+            // Home-video captions can be descriptive titles. Use the original
+            // filename only when the actual player route still matches the card.
+            val label = librarySelection?.takeIf { it.path == info.optString(0) }?.name ?: info.optString(1)
+            librarySelection = null
             if (label.isNotBlank()) filename = label
             updateDetection()
         }
@@ -246,6 +256,7 @@ internal class QuestHeadset(private val panel: QuestPanelActivity) : Headset {
         if (!active) {
             generation++
             sourceView = null
+            librarySelection = null
             key = null
             if (pending.get() === this) pending.clear()
             shelf = false

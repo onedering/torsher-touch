@@ -10,7 +10,7 @@ internal interface Headset {
     fun highlight(route: String)
     fun bind(layer: FrameLayout, catalog: NativeCatalog, open: (String) -> Unit)
     fun unbind()
-    fun beginSource(web: android.webkit.WebView?, fileName: String)
+    fun beginSource(web: android.webkit.WebView?, fileName: String, catalogFile: VrCatalogFile?)
     fun videoFormat(width: Int, height: Int, stereoMode: Int, projectionData: ByteArray?)
     fun videoChanged(active: Boolean)
     fun frameVisible(visible: Boolean)

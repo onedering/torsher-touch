@@ -62,6 +62,19 @@ private class CinemaLayer(context: Context) : FrameLayout(context) {
     fun pointer(action: Int, x: Float, y: Float) {
         if (target == null || !x.isFinite() || !y.isFinite()) return
         val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE ||
+            action == MotionEvent.ACTION_HOVER_EXIT) {
+            val pointer = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val position = MotionEvent.PointerCoords().also { it.x = x * width; it.y = y * height }
+            val hover = MotionEvent.obtain(now, now, action, 1, arrayOf(pointer), arrayOf(position),
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+            try {
+                dispatchGenericMotionEvent(hover)
+            } finally {
+                hover.recycle()
+            }
+            return
+        }
         if (action == MotionEvent.ACTION_DOWN) down = now
         val event = MotionEvent.obtain(down ?: return, now, action, x * width, y * height, 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -115,11 +128,11 @@ class CinemaActivity : ComponentActivity() {
 
     internal fun adjust(
         aspect: Float, size: Float, recenter: Boolean, visible: Boolean,
-        format: VrFormat, width: Int, height: Int,
+        format: VrFormat, width: Int, height: Int, browsing: Boolean,
     ) {
         if (!closing) session?.configure(
             aspect, size, recenter, visible, format.projection.nativeCode, format.stereo.nativeCode,
-            format.packing == VrPacking.Full, format.swapEyes, width, height,
+            format.packing == VrPacking.Full, format.swapEyes, width, height, browsing,
         )
     }
 
@@ -195,7 +208,7 @@ internal class VrSession(private val cinema: CinemaActivity) {
     external fun stop()
     external fun configure(
         aspect: Float, size: Float, recenter: Boolean, videoVisible: Boolean,
-        projection: Int, stereo: Int, full: Boolean, swap: Boolean, width: Int, height: Int,
+        projection: Int, stereo: Int, full: Boolean, swap: Boolean, width: Int, height: Int, browsing: Boolean,
     )
 
     fun capabilities(stereo: Boolean, panorama: Boolean, curve: Boolean) =

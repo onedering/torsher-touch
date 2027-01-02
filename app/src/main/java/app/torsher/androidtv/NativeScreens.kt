@@ -80,6 +80,8 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
     private var refreshPending = false
     private var stereoMatches by mutableStateOf(emptySet<String>())
     private var stereoRequest: String? = null
+    internal var vrFile: VrCatalogFile? = null
+        private set
     internal val homeMix = HomeMix(api)
     val route get() = when(mode) {
         "all" -> "/"
@@ -101,7 +103,10 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
                         if (mode=="watchlist" || mode=="watched" || mode=="continue") key(refresh) {
                             NativeMine(api,mode,::open) { toWeb(route) }
                         }
-                        else if (mode=="vr") VrCatalogPage(api, stereoMatches, ::open, ::findStereo, toWeb)
+                        else if (mode=="vr") VrCatalogPage(api, stereoMatches, ::open, ::findStereo) { file ->
+                            vrFile = file
+                            if (file == null) select("library") else toWeb(file.path)
+                        }
                         else if (mode=="discover") key(refresh) { NativeDiscover(api,::open) { toWeb("/discover") } }
                         else NativeHome(api, mode, ::select, ::open, refresh, resume, homeMix) { toWeb(route) }
                       }
@@ -123,6 +128,7 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
         }
     }
     fun activate(next: String?, fromProfile: Boolean = false) {
+        vrFile = null
         if (next != null) navigate(next, fromProfile)
         if (refreshPending) {
             api.invalidateRows()
@@ -157,6 +163,7 @@ internal class NativeScreens(activity:android.content.Context, val api:NativeCat
     }
 
     fun clear() {
+        vrFile = null
         stereoMatches = emptySet()
         stereoRequest = null
         history.clear()

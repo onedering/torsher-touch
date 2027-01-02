@@ -4,15 +4,15 @@
   <p>Неофициальный клиент <a href="https://github.com/torsher-app/torsher/">Torsher</a> для телефонов, планшетов, Android TV и Meta Quest.</p>
   <p>Browse your self-hosted library, discover films and series, and watch with the built-in Media3 player.</p>
   <p>
-    <a href="https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-005"><img alt="1.12.0-005" src="https://img.shields.io/badge/release-1.12.0--005-E8B84A"></a>
+    <a href="https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-006"><img alt="1.12.0-006" src="https://img.shields.io/badge/release-1.12.0--006-E8B84A"></a>
     <img alt="Android 7.0 и новее" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84">
     <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-576CBC"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-005/Torsher-Touch-1.12.0-005.apk">Телефон и планшет · APK</a></strong> ·
-    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-005/Torsher-Touch-TV-1.12.0-005.apk">Android TV · APK</a></strong> ·
-    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-005/Touch-VR-1.12.0-005.apk">Meta Quest · APK</a></strong> ·
-    <a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-005/SHA256SUMS.txt">SHA-256</a> ·
+    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-006/Torsher-Touch-1.12.0-006.apk">Телефон и планшет · APK</a></strong> ·
+    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-006/Torsher-Touch-TV-1.12.0-006.apk">Android TV · APK</a></strong> ·
+    <strong><a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-006/Touch-VR-1.12.0-006.apk">Meta Quest · APK</a></strong> ·
+    <a href="https://github.com/onedering/torsher-touch/releases/download/v1.12.0-006/SHA256SUMS.txt">SHA-256</a> ·
     <a href="https://github.com/onedering/torsher-touch/releases">Все версии</a>
   </p>
 </div>
@@ -28,7 +28,7 @@
 > [!NOTE]
 > **Обновление с 1.11.0.** Проверка в старой версии пропускает теги с номером сборки. Скачай APK для своего устройства по ссылке выше и установи поверх текущего приложения. Для перехода с отдельного выпуска Touch VR 1.12.0-002 также нужна [однократная установка APK вручную](#meta-quest).
 
-В `1.12.0-005` первые три числа обозначают базу Torsher, последние три обозначают выпуск Touch. Версии с `-beta` предназначены для тестирования.
+В `1.12.0-006` первые три числа обозначают базу Torsher, последние три обозначают выпуск Touch. Версии с `-beta` предназначены для тестирования.
 
 [Первый запуск](#первый-запуск) · [Аккаунты](#аккаунты) · [Android TV](#android-tv) · [Meta Quest](#meta-quest) · [Конфиденциальность](PRIVACY.md) · [Изменения](CHANGELOG.md)
 
@@ -155,9 +155,11 @@ Open **Profile → Settings → Language** on a phone or tablet, or **Menu → L
 
 ## Meta Quest
 
-Установи **Touch-VR-1.12.0-005.apk** из общего выпуска. В Horizon OS приложение появится под именем **Torsher Virtual Touch**. Если установлен Touch VR 1.12.0-002, один раз установи новый APK поверх него вручную. Пакет `local.torsher.touch.vr` сохраняет вход и настройки. Дальше обновляйся через **Профиль → О программе → Обновить приложение**.
+Установи **Touch-VR-1.12.0-006.apk** из общего выпуска. В Horizon OS приложение появится под именем **Torsher Virtual Touch**. Если установлен Touch VR 1.12.0-002, один раз установи новый APK поверх него вручную. Пакет `local.torsher.touch.vr` сохраняет вход и настройки. Дальше обновляйся через **Профиль → О программе → Обновить приложение**.
 
-На Quest каталог открывается в окне Horizon OS. Во время воспроизведения нажми **Кинотеатр**, чтобы перейти на виртуальный экран. Работа кинотеатра на физическом шлеме ещё требует проверки. [Установка и управление на Quest](docs/vr/README.md)
+В разделе **3D и VR** выбери фильм из подборки «Кино 3D» и нажми «Найти 3D-источники». Пометка о кинопрокате показывает, что фильм выходил в 3D. Доступность стереоверсии проверяется по названиям найденных источников. Вкладки VR180 и 360° показывают панорамные видео из библиотеки.
+
+Распознанные стереопары и панорамы открываются в OpenXR. Для обычного видео нажми «Кинотеатр». Чтобы видеть весь фильм без поворотов головы, выбери **Экран → Формат видео → Весь кадр**. Работа на физическом шлеме ещё требует проверки. [Установка и управление на Quest](docs/vr/README.md)
 
 ## Карточка и плеер
 

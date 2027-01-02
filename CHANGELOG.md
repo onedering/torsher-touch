@@ -1,5 +1,23 @@
 # История изменений
 
+## [1.12.0-006](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-006) · 2 января 2027
+
+### Русский
+
+- **Для всех устройств.** При первом запуске логотип плавно исчезает. У основных кнопок появился мягкий золотой градиент. Обложки увеличиваются при наведении, фокусе пульта или касании.
+- **Quest → 3D и VR.** В «Кино 3D» собраны 12 фильмов и мультфильмов, выходивших в объёмном формате. Выбери постер и нажми «Найти 3D-источники». После возврата фильмы с найденными по названию стереоверсиями попадают на отдельную полку. Для снятия фильтра нажми «3D» в списке источников.
+- **Весь обзор или весь кадр.** Распознанные стереопары SBS и OU открываются в OpenXR с сохранением пропорций. Поверни голову, чтобы увидеть края, или выбери «Экран → Формат видео → Весь кадр». Обычный кинотеатр остаётся доступен.
+- **VR180 и 360°.** Отдельные вкладки показывают панорамы из доступных домашних видео и файлов без привязки к тайтлу. Тип панорамы определяется по метке в имени файла. [Руководство для Quest](https://github.com/onedering/torsher-touch/blob/v1.12.0-006/docs/vr/README.md)
+- Для телефона и планшета выбери **Torsher-Touch**, для телевизора **Torsher-Touch-TV**, для Quest 3 и 3S **Touch-VR**. Обновлять сервер Torsher 1.12.0 не требуется. Глубину, поля зрения и управление в физическом шлеме ещё нужно проверить.
+
+### English
+
+- **All devices.** A brief logo fade on cold launch, a soft gold gradient on primary buttons and smooth poster zoom on hover, remote focus or touch.
+- **Quest → 3D & VR.** The 3D Movies collection includes 12 theatrical 3D releases. Select a poster and choose **Find 3D Sources**. Films with stereo markers in the results appear on a separate shelf when you return. Tap **3D** in the picker to see all sources.
+- **Fill view or Fit frame.** Recognized SBS and over/under pairs open in OpenXR with the per-eye aspect ratio preserved. Turn your head to see the edges, or choose **Screen → Video format → Fit frame** to see the entire picture. Cinema mode remains available.
+- **VR180 and 360°.** Separate tabs show panoramas identified by filename markers in accessible home videos and unassigned library files. [Quest guide](https://github.com/onedering/torsher-touch/blob/v1.12.0-006/docs/vr/README.md#english)
+- Choose **Torsher-Touch** for phones and tablets, **Torsher-Touch-TV** for Android TV, or **Touch-VR** for Quest 3 and 3S. No server update is required for Torsher 1.12.0. Depth, field of view and spatial input still need verification on a physical headset.
+
 ## [1.12.0-005](https://github.com/onedering/torsher-touch/releases/tag/v1.12.0-005) · 1 января 2027
 
 ### Русский

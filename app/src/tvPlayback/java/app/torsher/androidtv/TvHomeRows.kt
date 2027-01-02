@@ -1,7 +1,6 @@
 package app.torsher.androidtv
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +24,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -226,17 +224,18 @@ private fun TvHomeShelf(
             }
         }
         LazyRow(Modifier.fillMaxWidth().focusGroup(), state = list,
-            contentPadding = PaddingValues(start = TvGutter, end = TvGutter, top = 7.dp, bottom = 2.dp),
+            contentPadding = PaddingValues(start = TvGutter, end = TvGutter, top = 8.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(cardGap)) {
             itemsIndexed(cards, key = { _, card -> card.homeId() }) { index, card ->
                 val request = remember { FocusRequester() }
                 var focused by remember { mutableStateOf(false) }
                 if (index == target) LaunchedEffect(request) { request.requestFocus() }
-                Column(Modifier.width(width).testTag("tv-card-" + card.homeId()).focusRequester(request)
+                val interaction = remember { MutableInteractionSource() }
+                Column(Modifier.width(width).testTag("tv-card-" + card.homeId()).posterFeedback(interaction).focusRequester(request)
                     .onFocusChanged {
                         focused = it.isFocused
                         if (focused) onFocus(card)
-                    }.clickable(role = Role.Button) { choose(card) }) {
+                    }.clickable(interactionSource = interaction, indication = null, role = Role.Button) { choose(card) }) {
                     TvCover(api, card, wide, focused)
                     Label(card.homeName(), if (wide) 14 else 12, Modifier.padding(top = 3.dp), bold = true, lines = 1)
                 }
@@ -247,9 +246,7 @@ private fun TvHomeShelf(
 
 @Composable
 private fun TvCover(api: NativeCatalog, card: JSONObject, wide: Boolean, focused: Boolean) {
-    val scale by animateFloatAsState(if (focused) 1.025f else 1f, tween(EnterMillis), label = "Card focus")
     Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9 else 2f / 3)
-        .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(cardShape).background(Palette.surface)
         .then(if (focused) Modifier.border(3.dp, Gold, cardShape) else Modifier)) {
         val image = card.artwork(wide)
